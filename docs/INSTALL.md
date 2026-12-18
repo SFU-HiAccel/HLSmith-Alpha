@@ -48,7 +48,7 @@ If a main tool is missing, jobs stop with a message. They use the second option 
 
 ## Verilator
 
-`bash scripts/setup_verilator.sh fetch|build|all` builds Verilator v5.044 into `HLSMITH_VERILATOR_HOME` (default `third_party/verilator/install`). `fetch` needs internet; `build` does not and can be run on a compute node. Then set `HLSMITH_VERILATOR_HOME` to the install folder. See `hlsmith/rtlcheck/README.md`.
+`bash scripts/setup_verilator.sh fetch|build|all` builds Verilator v5.044 into `HLSMITH_VERILATOR_HOME` (default `third_party/verilator/install`, where the tools look for it first; a `verilator` on PATH is used otherwise, if it is 5.044 or newer). `fetch` needs internet; `build` does not and can be run on a compute node. If you built it somewhere else, set `HLSMITH_VERILATOR_HOME` to that folder. See `hlsmith/rtlcheck/README.md`.
 
 The RTL check compiles a simulator with the C++ compiler and then runs it. Both steps must see the same C++ runtime (`libstdc++`). If a newer compiler is loaded through a module system for the check but the Vitis settings script then resets `LD_LIBRARY_PATH`, the simulator can fail at start-up with `GLIBCXX_3.4.xx not found`. Fix it by running the job with the same compiler and library paths for the build and for the run (for example, do not load a compiler module in `HLSMITH_PRE_CMD`, or add its library folder to `LD_LIBRARY_PATH` after sourcing the Vitis settings). The Verilator binary itself also needs `libatomic.so.1` on the machine that runs it.
 

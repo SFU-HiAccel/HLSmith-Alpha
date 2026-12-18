@@ -87,3 +87,37 @@ def test_a_warning_does_not_make_doctor_fail(tmp_path, monkeypatch):
     rows = _vitis_rows(tmp_path, monkeypatch, "/opt/Xilinx/Vitis/2022.2/bin/vitis-run")
     bad = [r for r in rows.values() if r["status"] == doctor.MISSING]
     assert "Vitis HLS version" not in [r["check"] for r in bad]
+
+
+def _fake_verilator(folder, version):
+    exe = folder / "bin" / "verilator"
+    exe.parent.mkdir(parents=True)
+    exe.write_text(f"#!/bin/sh\necho 'Verilator {version} 2025-08-01 rev v{version}'\n")
+    exe.chmod(0o755)
+    return exe
+
+
+def test_built_verilator_is_found_by_default(tmp_path, monkeypatch):
+    from hlsmith import config
+    monkeypatch.setattr(config, "REPO", tmp_path)
+    _fake_verilator(tmp_path / "third_party" / "verilator" / "install", "5.044")
+    monkeypatch.setattr(doctor.shutil, "which", lambda n: None)
+    _, rows = _rows(tmp_path, monkeypatch, HLSMITH_RUNNER="local")
+    assert rows["Verilator (RTL functional check)"]["status"] == doctor.OK
+
+
+def test_old_verilator_is_not_accepted(tmp_path, monkeypatch):
+    home = tmp_path / "v4"
+    _fake_verilator(home, "4.228")
+    _, rows = _rows(tmp_path, monkeypatch, HLSMITH_RUNNER="local", HLSMITH_VERILATOR_HOME=str(home))
+    row = rows["Verilator (RTL functional check)"]
+    assert row["status"] == doctor.MISSING and "older than 5.044" in row["detail"]
+
+
+def test_home_comes_before_path(tmp_path, monkeypatch):
+    home = tmp_path / "v5"
+    exe = _fake_verilator(home, "5.044")
+    monkeypatch.setattr(doctor.shutil, "which", lambda n: "/usr/bin/verilator")
+    s = Settings.load(tmp_path / "no.env")
+    monkeypatch.setenv("HLSMITH_VERILATOR_HOME", str(home))
+    assert Settings.load(tmp_path / "no.env").verilator() == str(exe)

@@ -3,7 +3,7 @@
 #   bash scripts/setup_verilator.sh fetch    needs internet: shallow clone, and autoconf if the system lacks it (via micromamba)
 #   bash scripts/setup_verilator.sh build    compiles and installs; no internet needed (it can run on a compute node)
 #   bash scripts/setup_verilator.sh all      both
-# Installs into $HLSMITH_VERILATOR_HOME (default third_party/verilator/install). Then set HLSMITH_VERILATOR_HOME to it.
+# Installs into $HLSMITH_VERILATOR_HOME (default third_party/verilator/install). The tools look there by default; set HLSMITH_VERILATOR_HOME only if you chose another folder.
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 VER=${VERILATOR_VERSION:-v5.044}
@@ -28,6 +28,6 @@ build() {
   make -j"${SLURM_CPUS_PER_TASK:-$(nproc)}"
   make install
   "$PREFIX/bin/verilator" --version
-  echo "installed: $PREFIX   (set HLSMITH_VERILATOR_HOME=$PREFIX)"
+  echo "installed: $PREFIX   (found by default if it is third_party/verilator/install; otherwise set HLSMITH_VERILATOR_HOME=$PREFIX)"
 }
 case "$phase" in fetch) fetch;; build) build;; all) fetch; build;; *) echo "usage: $0 fetch|build|all"; exit 2;; esac

@@ -32,6 +32,7 @@ DEFAULTS = {
     "HLSMITH_BUDGET_HOURS": "",
     "HLSMITH_API_KEY_ENV": "ANTHROPIC_API_KEY",
     "HLSMITH_LIGHTNINGSIM_HOME": "./third_party/lightningsim/install",
+    "HLSMITH_VERILATOR_HOME": "./third_party/verilator/install",
 }
 CHOICES = {
     "HLSMITH_SYNTH_BACKEND": ("vivado", "csynth"),
@@ -87,6 +88,13 @@ class Settings:
 
     def flag(self, key: str) -> bool:
         return self.get(key).lower() in {"1", "true", "yes", "on"}
+
+    def verilator(self) -> str | None:
+        """The Verilator to use: the one built by `scripts/setup_verilator.sh` (HLSMITH_VERILATOR_HOME), else the one on PATH."""
+        home = self.path("HLSMITH_VERILATOR_HOME")
+        if home and (home / "bin" / "verilator").exists():
+            return str(home / "bin" / "verilator")
+        return shutil.which("verilator")
 
     def tool(self, name: str) -> str | None:
         """Path of an executable on PATH, or inside the Vitis/Vivado settings' install (found by `hlsmith.doctor`)."""

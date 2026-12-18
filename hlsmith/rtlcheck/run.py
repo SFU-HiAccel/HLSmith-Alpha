@@ -72,10 +72,7 @@ def _run(cmd, log: Path, cwd=None, timeout=None, env=None) -> tuple[int, float]:
 
 
 def _verilator(s: Settings) -> str:
-    home = s.path("HLSMITH_VERILATOR_HOME")
-    if home and (home / "bin" / "verilator").exists():
-        return str(home / "bin" / "verilator")
-    exe = shutil.which("verilator")
+    exe = s.verilator()
     if exe:
         return exe
     raise CheckError("Verilator not found: set HLSMITH_VERILATOR_HOME (scripts/setup_verilator.sh builds it) "

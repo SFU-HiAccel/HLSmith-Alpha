@@ -18,6 +18,7 @@ from .config import Settings
 
 OK, MISSING, SKIP, WARN = "ok", "MISSING", "not needed", "warning"
 SUPPORTED_VITIS = ("2023.1", "2023.2")      # the report formats, LightningSim's m_axi model and the Verilator check are made for these
+MIN_VERILATOR = (5, 44)                      # the Vitis HLS m_axi master needs Verilator >= 5.044
 _VERSION = re.compile(r"(?<![\d.])(20\d\d\.\d)(?![\d])")
 
 
@@ -75,13 +76,15 @@ def run_checks(s: Settings) -> list[dict]:
         add("LightningSim (patched)", OK if found else MISSING, str(home),
             "run scripts/setup_lightningsim.sh, or choose HLSMITH_CYCLES_BACKEND=cosim")
     if s.get("HLSMITH_RTL_CHECK") == "verilator":
-        vh = s.path("HLSMITH_VERILATOR_HOME")
-        exe = shutil.which("verilator") or (str(vh / "bin" / "verilator") if vh and (vh / "bin" / "verilator").exists() else "")
+        exe = s.verilator() or ""
         detail, ok = "not found", False
         if exe:
             r = subprocess.run([exe, "--version"], capture_output=True, text=True)
             ok = r.returncode == 0
             detail = r.stdout.strip() if ok else f"{exe} does not run: {(r.stderr.strip().splitlines() or ['?'])[0][:140]}"
+            m = re.search(r"Verilator (\d+)\.(\d+)", detail) if ok else None
+            if ok and not (m and (int(m.group(1)), int(m.group(2))) >= MIN_VERILATOR):
+                ok, detail = False, f"{detail} ({exe}) is older than {MIN_VERILATOR[0]}.{MIN_VERILATOR[1]:03d}, which the check needs"
         add("Verilator (RTL functional check)", OK if ok else MISSING, detail,
             "run scripts/setup_verilator.sh, set HLSMITH_VERILATOR_HOME, or set HLSMITH_RTL_CHECK=none")
 
