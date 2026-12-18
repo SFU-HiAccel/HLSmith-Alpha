@@ -1,7 +1,7 @@
 """A small tool-using agent loop for any model reachable with an API key (through LiteLLM).
 
 Tools: read_file, write_file, edit_file (exact string replace), list_files, and run_hls (only `bin/hls ...`).
-Every path stays inside the workspace. The conversation is written to `transcript.jsonl`.
+Every path stays inside the workspace, and only the files of `access.WRITABLE` can be written. The conversation is written to `transcript.jsonl`.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from ..config import Settings
+from . import access
 
 TOOLS = [
     {"type": "function", "function": {"name": "read_file", "description": "Read a text file in the workspace.",
@@ -39,6 +40,8 @@ def _call(ws: Path, name: str, a: dict) -> str:
     try:
         if name == "read_file":
             return _inside(ws, a["path"]).read_text(errors="replace")[:200000]
+        if name in ("write_file", "edit_file") and not access.can_write(ws, a["path"]):
+            return "error: you may change only " + ", ".join(access.WRITABLE)
         if name == "write_file":
             q = _inside(ws, a["path"]); q.parent.mkdir(parents=True, exist_ok=True); q.write_text(a["content"]); return "written"
         if name == "edit_file":

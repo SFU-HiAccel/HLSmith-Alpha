@@ -17,6 +17,7 @@ import uuid
 from pathlib import Path
 
 from ..config import Settings
+from . import access
 
 PROMPT = ("Do the task described in CLAUDE.md. Work autonomously until you are done. Edit kernel.cpp with the Write or Edit tool "
           "and measure it with `bin/hls` (run `bin/hls submit csim --tag a1` first). Do not stop before you have run csim, synth and cycles "
@@ -43,7 +44,7 @@ SESSION_ID = str(uuid.uuid4())
 
 
 def claude_cli(ws: Path, hours: float, s: Settings) -> list[str]:
-    allow = "Read,Write,Edit,Glob,Grep,Bash(bin/hls:*),Bash(./bin/hls:*)"
+    allow = ",".join(["Read", "Glob", "Grep", "Bash(bin/hls:*)", "Bash(./bin/hls:*)"] + access.claude_rules())   # writes: only access.WRITABLE
     cmd = ["claude", "-p", PROMPT, "--output-format", "stream-json", "--verbose", "--session-id", SESSION_ID,
            "--tools", "Read,Write,Edit,Glob,Grep,Bash", "--allowedTools", allow, "--permission-mode", "dontAsk"]
     if s.get("HLSMITH_MODEL"):

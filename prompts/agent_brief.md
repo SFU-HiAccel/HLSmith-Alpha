@@ -22,7 +22,7 @@ You choose the architecture, the process and when to stop. There is no fixed rec
 
 ## Tools
 
-Run every measurement through `bin/hls` (one command per Bash call, starting with `bin/hls`; do not run Vitis or `g++` yourself). Change files with the Write and Edit tools, never with shell redirection or heredocs: Bash is for `bin/hls` and read-only commands. If a Bash command is refused, it is not `bin/hls`: use Write or Edit instead and carry on. `bin/hls` itself is always allowed.
+Run every measurement through `bin/hls` (one command per Bash call, starting with `bin/hls`; do not run Vitis or `g++` yourself). Change files with the Write and Edit tools, never with shell redirection or heredocs: Bash is for `bin/hls` and read-only commands. You may change only `kernel.cpp`, backups named `kernel_*.cpp`, `REPORT.md` and files under `notes/`; every other file is the task's and is read-only to you. If a Bash command is refused, it is not `bin/hls`: use Write or Edit instead and carry on. `bin/hls` itself is always allowed.
 
 | Command | What it does |
 |---|---|

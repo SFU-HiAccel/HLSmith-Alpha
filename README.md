@@ -55,7 +55,7 @@ python -m hlsmith run work/blur --hours 3          # run the agent (HLSMITH_AGEN
 python -m hlsmith init-task my_task --write        # a new kernel: derive its rooflines into task.json (see docs/TASKS.md)
 ```
 
-The agent edits `work/blur/kernel.cpp` and measures it with `bin/hls submit csim|synth|cycles|rtlcheck`. When it stops it leaves its best kernel in `kernel.cpp` and a `REPORT.md`. Compare its numbers with the baseline and the SODA-generated design in `benches/soda_blur/results.json`. The number of job submissions and the session time can be limited per run: `new-task --checks N --hours H` (see `docs/TASKS.md`).
+The agent edits `work/blur/kernel.cpp` and measures it with `bin/hls submit csim|synth|cycles|rtlcheck`. When it stops it leaves its best kernel in `kernel.cpp` and a `REPORT.md`. To get numbers you can report, measure the design again from the original task files: `python -m hlsmith verify soda_blur work/blur` (csim, synthesis, cycles and the Verilator check, in a new workspace built from the bench; it also lists any task file the agent changed and any difference from the agent's own numbers). Compare its numbers with the baseline and the SODA-generated design in `benches/soda_blur/results.json`. The number of job submissions and the session time can be limited per run: `new-task --checks N --hours H` (see `docs/TASKS.md`).
 
 The local machine is the default (`HLSMITH_RUNNER=local`). A cluster is optional: `HLSMITH_RUNNER=slurm` plus `HLSMITH_SLURM_*` (see `.env.example`) submits each job with `sbatch`. No cluster access is needed otherwise. More in [docs/INSTALL.md](docs/INSTALL.md); known limits in [docs/LIMITS.md](docs/LIMITS.md).
 

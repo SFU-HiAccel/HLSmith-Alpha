@@ -6,6 +6,8 @@
                                H = session hours ('none' = no limit; default: the task's budget, if it has one)
   run WORKDIR [--hours H]      run the configured agent (HLSMITH_AGENT) on a workspace; stops it after H hours
                                (default: the workspace's budget hours, else 10)
+  verify BENCH WORKDIR [--tag NAME] [--out DIR] [--modes csim,synth,cycles,rtlcheck]
+                               measure an agent's design again from the original task files (the numbers to report)
   bench-list                   list the shipped benches
   init-task TASK_DIR [--write] derive the rooflines (memory, compute) of a task and store them in its task.json
 """
@@ -47,6 +49,9 @@ def main(argv: list[str]) -> int:
             set_budget(ws, hours=rest[rest.index("--hours") + 1])      # the brief tells the agent the limit that is enforced
         hours = (json.loads((ws / "task.json").read_text()).get("budget") or {}).get("hours") or 10.0
         return run(ws, float(hours))
+    if cmd == "verify":
+        from .verify import main as verify
+        return verify(rest)
     if cmd == "init-task":
         from .taskinit import main as init_task
         return init_task(rest)
