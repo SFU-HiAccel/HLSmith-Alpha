@@ -1,0 +1,48 @@
+{
+ "name": "lud24",
+ "top": "lu_kernel",
+ "header": "kernel.h",
+ "testbench": "testbench.cpp",
+ "reference": "plain.cpp",
+ "part": "xcu280-fsvh2892-2L-e",
+ "clock_ns": 3.33,
+ "total_macs": 4608,
+ "device": {
+  "dsp": 9024,
+  "lut": 1303680,
+  "ff": 2607360,
+  "bram_18k": 4032,
+  "uram": 960
+ },
+ "brief": "LU decomposition without pivoting of a 24x24 fp32 matrix A (see plain.cpp, the reference: outputs U[k][i] for i >= k and the multipliers L[k][j] for j > k, stored as in plain.cpp; other elements are not checked). Keep the exact top signature extern \"C\" void lu_kernel(data_t A[N][N], data_t L[N][N], data_t U[N][N]).",
+ "roofline": {
+  "bus_bits": 512,
+  "memory_cycles_overlapped": 72,
+  "memory_cycles_shared_port": 108,
+  "partial": false,
+  "derivation": "arrays: A 576 x 4 B = 2,304 B (in); L 576 x 4 B = 2,304 B (out); U 576 x 4 B = 2,304 B (out). Reads 2,304 B = 36 beats, writes 4,608 B = 72 beats of 64 B (512 bit). Reads and writes overlapped (separate m_axi ports): 72 cycles; on one shared port: 108 cycles. Direction taken from the arrays the reference implementation writes (outputs) and the rest (inputs). PARTIAL: the reference also reads back L, U (accumulators or in-place updates); that is not counted, so the roofline is a lower bound",
+  "assumptions": [
+   "one pass over the data (fused iterations)",
+   "a perfectly utilised bus",
+   "direction from: the arrays the reference implementation writes (outputs) and the rest (inputs)",
+   "the reference also reads back L, U (accumulators or in-place updates); that is not counted, so the roofline is a lower bound"
+  ]
+ },
+ "roofline_note": "memory roofline: 72 cycles when reads and writes overlap on separate m_axi ports (108 if they share one port); the kernel reads 2,304 B and writes 4,608 B per call at 512 bits per cycle. Compute roofline: total multiply-adds (4,608) / (DSP / 5). Dependency roofline: 592 cycles (23 dependent divide-multiply-subtract steps of 20 cycles, plus 66 cycles to load the first data and 66 to finish the store).",
+ "roofline_source": "init-task",
+ "roofline_dependency": {
+  "cycles": 592,
+  "parts": {
+   "load": 66,
+   "chain": 460,
+   "store": 66
+  },
+  "derivation": "LU without pivoting is a chain of 23 dependent steps: pivot k+1 needs a divide, a multiply and a subtract in sequence (fdiv 11 + fmul 3 + fsub 6 = 20 cycles at 3.33 ns, Vitis HLS 2023.2 on the U280) = 460 cycles. Load: the first step needs only A[0][0], A[0][1], A[1][0], A[1][1], which sit in the first two 512-bit beats, so load = m_axi read latency 64 + 2 beats = 66; the other 34 beats of A arrive long before they are needed. Store: after the last update only the final beat(s) of U and L remain (2 beats) plus the write completion, taken as the same 64-cycle m_axi latency = 66; the other 70 beats leave while the chain runs. Total 66 + 460 + 66 = 592.",
+  "assumptions": [
+   "exact IEEE divide (no reciprocal multiply)",
+   "operator latencies as reported by csynth in this flow: fdiv 11, fmul 3, fsub 6 cycles",
+   "m_axi latency 64 cycles for both the first read and the write completion",
+   "data movement overlaps with the arithmetic except for the first two and the last two beats"
+  ]
+ }
+}

@@ -1,0 +1,20 @@
+{
+ "name": "erosion_u32_cr",
+ "kernel": "erosion",
+ "unroll": 32,
+ "cr": true,
+ "burst": 512,
+ "iterate": 1,
+ "sizes": [
+  1024,
+  1024
+ ],
+ "src": "soda/tests/src/erosion.soda",
+ "top": "erosion_kernel",
+ "depth": {
+  "input": 33346,
+  "output": 33346
+ },
+ "stencil_distance": 18450,
+ "argv": "x 1024 1024"
+}

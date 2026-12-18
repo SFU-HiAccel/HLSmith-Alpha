@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hlsmith-alpha"
+version = "0.1.0"
+description = "An AI agent for Vitis HLS optimization with measured feedback."
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+api = ["litellm"]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["hlsmith*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

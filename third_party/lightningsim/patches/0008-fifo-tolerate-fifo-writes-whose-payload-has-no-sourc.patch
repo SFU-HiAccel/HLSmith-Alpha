@@ -1,0 +1,41 @@
+From ac9799c7b336fcf5faa86b14fe43f624e1a6f17f Mon Sep 17 00:00:00 2001
+From: hlsmith <hlsmith@localhost>
+Date: Sat, 7 Nov 2026 06:09:14 +0100
+Subject: [PATCH] fifo: tolerate fifo writes whose payload has no source
+ instruction
+
+A value written into a stream can come from a function argument or a constant, so the payload operand has no
+source instruction. The recorded width is only reported, so leave it unrecorded (0) instead of asserting.
+Fixes an AssertionError in trace resolution on AutoSA LU decomposition designs.
+---
+ backend/lightningsim/trace_file.py | 13 +++++++------
+ 1 file changed, 7 insertions(+), 6 deletions(-)
+
+diff --git a/backend/lightningsim/trace_file.py b/backend/lightningsim/trace_file.py
+index 726dc8dc8..b7a8041c0 100644
+--- a/backend/lightningsim/trace_file.py
++++ b/backend/lightningsim/trace_file.py
+@@ -472,13 +472,14 @@ async def resolve_trace(
+                     elif entry.type == "fifo_write":
+                         assert isinstance(entry.metadata, FIFOIOMetadata)
+                         if entry.metadata.fifo.id not in fifo_widths:
++                            # the written value may come from a function argument or a constant (no source instruction);
++                            # the width is only reported, so leave it unrecorded (0) then
+                             payload = event_instruction.operands[-1]
+-                            assert payload is not None
+-                            source_instruction = payload.source
+-                            assert isinstance(source_instruction, Instruction)
+-                            fifo_widths[entry.metadata.fifo.id] = (
+-                                source_instruction.bitwidth
+-                            )
++                            source_instruction = payload.source if payload is not None else None
++                            if isinstance(source_instruction, Instruction):
++                                fifo_widths[entry.metadata.fifo.id] = (
++                                    source_instruction.bitwidth
++                                )
+                         builder.add_fifo_write(
+                             safe_offset,
+                             end_stage,
+-- 
+2.52.0
+

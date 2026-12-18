@@ -1,0 +1,27 @@
+{
+ "name": "Sn_sobel_full",
+ "kernel": "sobel2d",
+ "unroll": 32,
+ "cr": false,
+ "burst": 512,
+ "iterate": 1,
+ "sizes": [
+  1024,
+  1024
+ ],
+ "top": "sobel2d_kernel",
+ "depth": {
+  "img": 32834,
+  "mag": 32834
+ },
+ "stencil_distance": 2050,
+ "argv": "x 1024 1024",
+ "extra": [
+  "--cluster",
+  "full"
+ ],
+ "ports": [
+  "bank_1_mag",
+  "bank_0_img"
+ ]
+}

@@ -1,0 +1,29 @@
+{
+ "name": "So_erosion_full",
+ "kernel": "erosion",
+ "unroll": 32,
+ "cr": false,
+ "burst": 512,
+ "iterate": 1,
+ "sizes": [
+  1024,
+  1024
+ ],
+ "top": "erosion_kernel",
+ "depth": {
+  "input": 33346,
+  "output": 33346
+ },
+ "stencil_distance": 18450,
+ "argv": "x 1024 1024",
+ "extra": [
+  "--cluster",
+  "full",
+  "--computation-reuse",
+  "yes"
+ ],
+ "ports": [
+  "bank_1_output",
+  "bank_0_input"
+ ]
+}

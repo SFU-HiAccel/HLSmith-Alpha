@@ -1,0 +1,9 @@
+.source_private/
+work/
+__pycache__/
+*.pyc
+.env
+third_party/*/install
+.pytest_cache/
+maintainer/
+*.xclbin

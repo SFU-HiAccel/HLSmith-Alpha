@@ -1,0 +1,63 @@
+{
+ "name": "soda_sobel2d",
+ "top": "workload",
+ "header": "sobel2d.h",
+ "testbench": "testbench.cpp",
+ "reference": "plain.cpp",
+ "part": "xcu280-fsvh2892-2L-e",
+ "clock_ns": 3.33,
+ "total_macs": 0,
+ "dsp_per_mac": 1,
+ "device": {
+  "dsp": 9024,
+  "lut": 1303680,
+  "ff": 2607360,
+  "bram_18k": 4032,
+  "uram": 960
+ },
+ "brief": "Optimize the stencil kernel `workload` (img:int16 -> mag:uint16, sizes and iteration count as in `sobel2d.h`) for latency. `kernel.cpp` starts as a copy of `plain.cpp`, the reference implementation. Keep the exact top function name and argument types of `sobel2d.h`.",
+ "dsp_window": [
+  0,
+  8121
+ ],
+ "dsp_window_note": "no DSP roofline for this integer kernel, up to 90% of the device's DSP",
+ "correct_note": "the testbench compares every output in the valid interior against the reference; pure outputs are pre-filled with\n   garbage, so they must be written, not accumulated into",
+ "roofline_note": "memory roofline: 32,768 cycles when reads and writes overlap on separate m_axi ports (65,536 if they share one port); the kernel reads 2,097,152 B and writes 2,097,152 B per call at 512 bits per cycle. This kernel has no multiply-add compute roofline",
+ "budget": {
+  "hours": 24
+ },
+ "provenance": {
+  "bench_dir": "",
+  "roofline": {
+   "bench": "sobel2d",
+   "dtype": "img:int16 -> mag:uint16",
+   "q": 1,
+   "adds": 12,
+   "muls": 4,
+   "divs": 0,
+   "cmps": 0,
+   "funcs": 0,
+   "cells": 1048576,
+   "mem_cycles": 65536,
+   "dsp_balance": 64,
+   "roofline": 0,
+   "balance_work": null,
+   "dep_note": ""
+  },
+  "made_by": "task generator script"
+ },
+ "roofline": {
+  "bus_bits": 512,
+  "memory_cycles_overlapped": 32768,
+  "memory_cycles_shared_port": 65536,
+  "partial": false,
+  "derivation": "arrays: img 1,048,576 x 2 B = 2,097,152 B (in); mag 1,048,576 x 2 B = 2,097,152 B (out). Reads 2,097,152 B = 32,768 beats, writes 2,097,152 B = 32,768 beats of 64 B (512 bit). Reads and writes overlapped (separate m_axi ports): 32,768 cycles; on one shared port: 65,536 cycles. Direction taken from the arrays the reference implementation writes (outputs) and the rest (inputs). PARTIAL: the reference also reads back mag (accumulators or in-place updates); that is not counted, so the roofline is a lower bound",
+  "assumptions": [
+   "one pass over the data (fused iterations)",
+   "a perfectly utilised bus",
+   "direction from: the arrays the reference implementation writes (outputs) and the rest (inputs)",
+   "the reference also reads back mag (accumulators or in-place updates); that is not counted, so the roofline is a lower bound"
+  ]
+ },
+ "roofline_source": "init-task"
+}

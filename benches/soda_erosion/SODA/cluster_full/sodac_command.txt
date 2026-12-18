@@ -1,0 +1,2 @@
+sodac erosion.soda --burst-width 512 --unroll-factor 32 --iterate 1 --tile-size 1024 --cluster full --computation-reuse yes --xocl-kernel kernel.cpp --frt-host host.cpp
+# then, as for the other SODA designs here (cosim plumbing only): `depth = N` on each m_axi pragma, host buffers padded by 1 MiB.

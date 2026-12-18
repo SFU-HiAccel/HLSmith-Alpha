@@ -1,0 +1,7 @@
+HLSmith-Alpha
+Copyright 2026 The HLSmith-Alpha authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE), except for the patches in
+third_party/lightningsim/, which are licensed under the GNU Affero General Public License, version 3 (see
+third_party/lightningsim/LICENSE). Third-party components, and the licences of the generated designs in benches/, are
+listed in THIRD_PARTY_NOTICES.md.

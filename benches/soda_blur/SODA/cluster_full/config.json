@@ -1,0 +1,27 @@
+{
+ "name": "Sj_cluster_full",
+ "kernel": "blur",
+ "unroll": 32,
+ "cr": false,
+ "burst": 512,
+ "iterate": 1,
+ "sizes": [
+  1024,
+  1024
+ ],
+ "top": "blur_kernel",
+ "depth": {
+  "input": 32834,
+  "blur_y": 32834
+ },
+ "stencil_distance": 2050,
+ "argv": "x 1024 1024",
+ "extra": [
+  "--cluster",
+  "full"
+ ],
+ "ports": [
+  "bank_1_blur_y",
+  "bank_0_input"
+ ]
+}

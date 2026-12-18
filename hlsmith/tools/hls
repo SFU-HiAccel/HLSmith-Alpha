@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""hls: the agent's tool for running csim, synthesis and cycle measurements (run it as `bin/hls ...` in the workspace).
+
+  hls submit csim|synth|cycles|rtlcheck [--tag NAME]
+                                              snapshot ./kernel.cpp into exp/<NAME>/ and start a job; prints the job id
+                                              (`cycles` and `rtlcheck` re-use an earlier synthesized snapshot: pass its --tag;
+                                              `rtlcheck` = Verilator check that the RTL computes the C result, no cycles)
+  hls wait JOB [--max 540]                    wait up to --max seconds; prints the state; call again if still RUNNING
+  hls result NAME                             csim verdict, or resources and cycles, of an experiment
+  hls diag NAME                               do load, compute and store really overlap? (module-level synthesis reports)
+  hls explain NAME [--json]                   where did the cycles go, and what to try next: grouped LightningSim timeline, stage rates against csynth,
+                                              m_axi burst table, compute efficiency, ranked hypotheses with the experiment that decides each
+  hls roofline [DSP]                             lower bounds on the cycle count: memory roofline, and compute roofline for DSP
+  hls list                                    experiments and their state
+  hls clean [--keep TAG ...] [--min-age HOURS] [--dry-run]
+                                              pack the project of every finished synth into one archive and delete the other
+                                              work folders (file-count quota); --keep leaves those experiments untouched
+Where the jobs run (this machine or Slurm) and which tools measure (Vivado/csynth, LightningSim/cosim) come from the
+HLSMITH_* settings of the repository this workspace was made from.
+"""
+import json
+import shutil
+import sys
+import time
+from pathlib import Path
+
+WS = Path(__file__).resolve().parent.parent
+sys.path.insert(0, json.loads((WS / "env.json").read_text())["hlsmith_repo"])
+from hlsmith.config import Settings          # noqa: E402
+from hlsmith import explain as explain_mod, workdirs      # noqa: E402
+from hlsmith.runner import get_runner        # noqa: E402
+from hlsmith.roofline import bandwidth_warnings, check_cycles, dependency_summary, resource_warnings      # noqa: E402
+
+TASK = json.loads((WS / "task.json").read_text())
+EXP = WS / "exp"
+LOG = EXP / "log.jsonl"
+
+
+def log(**kw):
+    EXP.mkdir(exist_ok=True)
+    with open(LOG, "a") as f:
+        f.write(json.dumps(dict(t=time.strftime("%FT%TZ", time.gmtime()), **kw)) + "\n")
+
+
+def budget_check():
+    b = TASK.get("budget") or {}
+    if not b.get("checks"):                              # no submission limit (a budget may hold only hours)
+        return
+    n = sum(1 for l in open(LOG) if '"cmd": "submit"' in l) if LOG.exists() else 0
+    if n >= b["checks"]:
+        sys.exit(f"budget used up: {b['checks']} submissions")
+
+
+def cmd_submit(a):
+    mode = a[0]
+    tag = a[a.index("--tag") + 1] if "--tag" in a else f"{mode}_{int(time.time())}"
+    if mode not in ("csim", "synth", "cycles", "rtlcheck"):
+        sys.exit("mode must be csim, synth, cycles or rtlcheck")
+    d = EXP / tag
+    old = d / f"{mode}.job"
+    if old.exists():                                    # never run the same job twice at once
+        st = get_runner().state(old.read_text().strip(), d)
+        if st in ("PENDING", "RUNNING"):
+            sys.exit(f"{mode} of {tag} is already {st} as {old.read_text().strip()}; wait for it with `bin/hls wait {old.read_text().strip()}`")
+    budget_check()                                      # only a submission that really starts a job counts
+    if mode in ("cycles", "rtlcheck"):
+        if not (d / "synth_summary.json").exists():
+            sys.exit(f"experiment {tag} has no finished synth; run `submit synth --tag {tag}` first")
+    else:
+        d.mkdir(parents=True, exist_ok=True)
+        shutil.copy(WS / "kernel.cpp", d / "kernel.cpp")
+    jid = get_runner().submit(d, mode)
+    (d / f"{mode}.job").write_text(jid)
+    log(cmd="submit", mode=mode, tag=tag, job=jid)
+    print(jid, tag)
+
+
+def find_dir(job):
+    for p in EXP.glob("*/*.job"):
+        if p.read_text().strip() == job:
+            return p.parent, p.stem
+    sys.exit(f"unknown job {job}")
+
+
+def _ago(sec):
+    sec = int(sec)
+    return f"{sec // 3600} h {sec % 3600 // 60} min" if sec >= 3600 else f"{sec // 60} min"
+
+
+def _progress(d, mode, st):
+    """For a running job: how long ago it was submitted and when its work folder last changed (no cluster commands needed)."""
+    if st not in ("PENDING", "RUNNING"):
+        return ""
+    now = time.time()
+    out = f" (submitted {_ago(now - (d / f'{mode}.job').stat().st_mtime)} ago"
+    work = d / f"{mode}_work"
+    if work.is_dir():
+        newest = max((p.stat().st_mtime for p in work.rglob("*") if p.is_file()), default=None)
+        if newest:
+            out += f"; its work folder last changed {_ago(now - newest)} ago"
+    return out + ")"
+
+
+def cmd_wait(a):
+    job = a[0]
+    mx = int(a[a.index("--max") + 1]) if "--max" in a else 540
+    d, mode = find_dir(job)
+    st = get_runner().wait(job, d, mx)
+    log(cmd="wait", job=job, state=st)
+    print(st + _progress(d, mode, st))
+
+
+def cmd_result(a):
+    d = EXP / a[0]
+    shown = False
+    for mode in ("csim", "synth", "cycles"):
+        f = d / f"{mode}_summary.txt"
+        if f.exists():
+            print(f"--- {mode} ---")
+            print(f.read_text())
+            shown = True
+    if not shown:
+        print("no finished job for", a[0])
+        return
+    cyc, syn = _json(d / "cycles_summary.json"), _json(d / "synth_summary.json")
+    dsp = ((syn or {}).get("resources") or {}).get("dsp")
+    for w in check_cycles(TASK, (cyc or {}).get("cycles"), dsp) + resource_warnings(TASK, syn) + bandwidth_warnings(TASK, cyc):
+        print(w)
+
+
+def _json(p):
+    try:
+        return json.loads(Path(p).read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def cmd_list(_):
+    for d in sorted(EXP.glob("*/")):
+        if d.is_dir():
+            modes = [m for m in ("csim", "synth", "cycles", "rtlcheck") if (d / f"{m}_summary.json").exists()]
+            running = []
+            for m in ("csim", "synth", "cycles", "rtlcheck"):
+                jf = d / f"{m}.job"
+                if m not in "".join(modes) and jf.exists():
+                    st = get_runner().state(jf.read_text().strip(), d)
+                    if st in ("PENDING", "RUNNING"):
+                        running.append(f"{m} {st}{_progress(d, m, st)}")
+            print(d.name, "done:", ",".join(modes) or "-", ("| " + "; ".join(running)) if running else "")
+
+
+def cmd_roofline(a):
+    fl = TASK.get("roofline") or {}
+    if fl.get("memory_cycles_overlapped"):
+        print(f"memory roofline: {fl['memory_cycles_overlapped']:,} cycles (reads and writes overlapped on separate m_axi ports), "
+              f"{fl['memory_cycles_shared_port']:,} on one shared port")
+        print("  derivation:", fl.get("derivation", ""))
+    dep = TASK.get("roofline_dependency") or {}
+    if dep.get("cycles"):
+        print(f"dependency roofline: {dep['cycles']:,} cycles ({dependency_summary(dep)}): the chain of dependent arithmetic plus loading and storing")
+        print("  derivation:", dep.get("derivation", ""))
+    macs = TASK.get("total_macs")
+    if macs and a:
+        dsp = float(a[0])
+        print(f"compute roofline for {dsp:,.0f} DSP: {macs / (dsp / float(TASK.get('dsp_per_mac', 5))):,.0f} cycles "
+              f"({macs:,} multiply-adds / (DSP / {TASK.get('dsp_per_mac', 5)}))")
+    elif not fl and not dep:
+        print("no roofline is stated for this task")
+
+
+def cmd_clean(a):
+    keep = {a[i + 1] for i, x in enumerate(a) if x == "--keep" and i + 1 < len(a)}
+    age = float(a[a.index("--min-age") + 1]) * 3600 if "--min-age" in a else 3600
+    dry = "--dry-run" in a
+    for d in sorted(EXP.glob("*/")):
+        if d.is_dir() and d.name not in keep:
+            r = workdirs.clean_experiment(d, age, dry)
+            if r["removed"] or r["packed"]:
+                print(d.name, ("would " if dry else "") + ("pack synth; " if r["packed"] else "") + "remove " + ", ".join(r["removed"]))
+
+
+def cmd_explain(a):
+    d = EXP / a[0]
+    if not (d / "cycles_summary.json").exists():
+        sys.exit(f"{a[0]} has no cycles result; run `submit cycles --tag {a[0]}` first")
+    f = explain_mod.load(d, TASK, Settings.load(workspace=WS))
+    print(json.dumps({k: v for k, v in f.items() if k != "loops"}, indent=1, default=str) if "--json" in a else explain_mod.text(f))
+
+
+def cmd_diag(a):
+    sys.path.insert(0, str(Path(__file__).parent))
+    import dfdiag
+    prev = _json(EXP / a[0] / "synth_summary.json") or {}
+    with workdirs.synth_project(EXP / a[0], prev, Settings.load(workspace=WS)) as d:
+        print(dfdiag.explain(dfdiag.analyse(d, WS / "kernel.cpp")))
+    cyc = _json(EXP / a[0] / "cycles_summary.json")
+    if cyc and cyc.get("modules"):
+        print("simulated timeline (LightningSim; the instances of one module are one row; `hls explain` says more):")
+        print(explain_mod.timeline_text(explain_mod.group_timeline(cyc["modules"]), cyc.get("cycles")))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2 or sys.argv[1] not in ("submit", "wait", "result", "list", "roofline", "diag", "clean", "explain"):
+        sys.exit(__doc__)
+    {"submit": cmd_submit, "wait": cmd_wait, "result": cmd_result, "list": cmd_list, "roofline": cmd_roofline, "diag": cmd_diag, "clean": cmd_clean, "explain": cmd_explain}[sys.argv[1]](sys.argv[2:])

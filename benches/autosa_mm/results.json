@@ -1,0 +1,225 @@
+{
+ "part": "xcu280-fsvh2892-2L-e",
+ "clock_ns": 3.33,
+ "sizes": "I=J=K=1024, fp32, C=A*B^T (overwrite)",
+ "note_paths": "Provenance of each number is given in the 'source' fields; no file paths are listed.",
+ "baseline": {
+  "design": "baseline/plain.cpp (naive triple loop, top autosa_mm)",
+  "cycles": 167783694336,
+  "cycles_kind": "extrapolated from smaller sizes (LightningSim, checked against cosim)",
+  "dsp": 5,
+  "lut": 8396,
+  "ff": 8950,
+  "bram18k": 30,
+  "uram": 0,
+  "source": "csynth: Vitis HLS 2023.2 on U280, part xcu280-fsvh2892-2L-e; cycles: LightningSim v0.2.6 with the HLSmith patches at n=128, 192, 256 and Vitis C/RTL cosim at n=128, extrapolated to n=1024 with the stated formula.",
+  "cycles_csynth_worst": 167503724616,
+  "extrapolation": {
+   "formula": "cycles = 156.25*n^3 + 11*n^2",
+   "measured": {
+    "128": {
+     "cosim": 327860370,
+     "lightningsim": 327860300
+    },
+    "192": {
+     "lightningsim": 1106325578,
+     "formula": 1106325504
+    },
+    "256": {
+     "lightningsim": 2622160973,
+     "formula": 2622160896
+    }
+   },
+   "note": "LightningSim fails with an integer overflow above n=256, so 1024^3 could not be simulated directly. The formula has two free parameters, fitted to n=128 and n=256 and then predicted n=192 to within 74 cycles."
+  }
+ },
+ "AutoSA": {
+  "design": "AutoSA st0_c6: space_time[0], array_part[512,512,8], latency[4,8], simd[8]; 128 PEs 1-D; top kernel0 (A_t16/B_t16/C_t16, host-serialized); AutoSA/ = src_active (Vitis 2023.2 pragmas)",
+  "cycles_min": 1048845,
+  "cycles_max": 1054811,
+  "cycles_kind": "cosim",
+  "cycles": 1118511,
+  "cycles_note": "cycles = LightningSim end cycle",
+  "dsp": 5120,
+  "lut": 735169,
+  "ff": 965292,
+  "bram18k": 3180,
+  "uram": 0,
+  "csim": "Passed! (AutoSA's kernel_host.cpp, csim.log line 57; result.json hls_csim_pass=true)",
+  "source": "cycles: LightningSim v0.2.6 with the HLSmith patches; resources: Vitis HLS 2023.2 csynth on U280, part xcu280-fsvh2892-2L-e; function: Verilator RTL check",
+  "other_autosa_points": {
+   "st0_c1 (128,128,8 / 1,32 / simd8)": {
+    "min": 1169498,
+    "max": 2130396,
+    "dsp": 5120,
+    "lut": 683676,
+    "ff": 957099,
+    "bram18k": 2796,
+    "source": "AutoSA design-space campaign table, Vitis HLS 2023.2 csynth on U280, part xcu280-fsvh2892-2L-e"
+   },
+   "st3_c9 (fastest min, simd 4)": {
+    "min": 1048719,
+    "max": 2098914,
+    "source": "AutoSA design-space campaign table, Vitis HLS 2023.2 csynth on U280"
+   },
+   "st4_c3": {
+    "min": 1056849,
+    "max": 1062571,
+    "source": "AutoSA design-space campaign table, Vitis HLS 2023.2 csynth on U280"
+   }
+  },
+  "selection_reason": "smallest worst-case csynth latency among the 128-PE SIMD-8 designs and overall among all csim-passing campaign points (st4_c3 max 1,062,571 is next); min and max are within 0.6%",
+  "cycles_csynth_min": 1048845,
+  "cycles_csynth_max": 1054811,
+  "cycles_lightningsim": 1118441,
+  "rtlcheck": {
+   "tool": "Verilator 5.044 RTL functional check (hlsmith.rtlcheck)",
+   "correct": true,
+   "compared_words": 65536,
+   "method": "C testbench verdict on the RTL outputs AND RTL equals the C kernel's output bit-exact",
+   "meaning": "the generated RTL's final memory equals the C kernel's, and the testbench's own golden check passes on the RTL output; cycles are not taken from Verilator"
+  },
+  "cosim_source": "Vitis C/RTL cosim (Verilog), testbench passed; xelab fix and xsim delta limit raised, 7-day Slurm limit"
+ },
+ "caveats": [
+  "The AutoSA campaign table lists csim_pass=False for st0 c1-c6, but each candidate's csim log says Passed! and the campaign result says hls_csim_pass=true; the table value looks stale.",
+  "The AutoSA-generated design's top is kernel0 with 512-bit packed ports, not autosa_mm; it is checked with AutoSA's kernel_host.cpp, not baseline/testbench.cpp."
+ ],
+ "ChatHLS": {
+  "design": "ChatHLS result, provided from a separate session",
+  "cycles_kind": "cosim",
+  "cycles": null,
+  "cycles_lightningsim": null,
+  "cycles_csynth_worst": null,
+  "dsp": null,
+  "lut": null,
+  "ff": null,
+  "bram18k": null
+ },
+ "agent_dsp7040": {
+  "design": "HLSmith-Alpha agent, two sessions (Claude CLI, Sonnet 5.5): kernel and report in HLSmith-Alpha/ (22 x 64 PE grid, A and B in UltraRAM, loads overlapped with compute)",
+  "cycles": 801369,
+  "cycles_kind": "cosim",
+  "cycles_lightningsim": 801254,
+  "cycles_csynth_worst": 3224922,
+  "dsp": 7040,
+  "lut": 754092,
+  "ff": 1079954,
+  "bram18k": 76,
+  "uram": 688,
+  "clock_period_ns_vivado": 4.389,
+  "csim": "Passed! (testbench.cpp)",
+  "rtlcheck": {
+   "tool": "Verilator 5.044 RTL functional check (hlsmith.rtlcheck)",
+   "correct": true,
+   "compared_words": 65536,
+   "mismatches": 0,
+   "method": "C testbench verdict on the RTL outputs; the RTL output also equals the C kernel's"
+  },
+  "source": "cycles: LightningSim v0.2.6 with the HLSmith patches; csynth: Vitis HLS 2023.2; resources: Vivado RTL synthesis",
+  "cosim_source": "Vitis C/RTL cosim (Verilog), testbench passed; xelab fix and xsim delta limit raised, 7-day Slurm limit"
+ },
+ "agent_dsp5120": {
+  "design": "HLSmith-Alpha agent, task with the DSP count limited to 5,120 +- 2% (Claude CLI, Sonnet 5.5): kernel and report in HLSmith-Alpha_dsp5120/ (8 x 8 outputs per cycle, hand double-buffered A and B tiles, store overlapped with compute)",
+  "cycles": null,
+  "cycles_kind": "LightningSim (a real cosim of this design was not obtained)",
+  "cycles_lightningsim": 1054487,
+  "cycles_csynth_worst": 1053439,
+  "dsp": 5120,
+  "lut": 311705,
+  "ff": 437987,
+  "bram18k": 588,
+  "uram": 0,
+  "clock_period_ns_vivado": 2.306,
+  "csim": "Passed! (testbench.cpp)",
+  "rtlcheck": {
+   "tool": "Verilator 5.044 RTL functional check (hlsmith.rtlcheck)",
+   "correct": true,
+   "compared_words": 65536,
+   "mismatches": 0
+  },
+  "source": "cycles: LightningSim v0.2.6 with the HLSmith patches; csynth: Vitis HLS 2023.2; resources: Vivado RTL synthesis"
+ },
+ "AutoSA_st3_128pe_j128": {
+  "design": "AutoSA st3: space_time[3], array_part[128,128,16], latency[8,16], simd[8]; 128 PEs; top kernel0",
+  "cycles": null,
+  "cycles_kind": "LightningSim (no real cosim)",
+  "cycles_lightningsim": 1073810,
+  "dsp": 5120,
+  "lut": 626917,
+  "ff": 880250,
+  "bram18k": 1498,
+  "csim": "Passed! (AutoSA's kernel_host.cpp, patched by the campaign's patch_hls_host_tb.py)",
+  "source": "cycles: LightningSim v0.2.6 with the HLSmith patches; resources: Vitis HLS 2023.2 csynth on U280, part xcu280-fsvh2892-2L-e"
+ },
+ "agent_dsp6400": {
+  "design": "HLSmith-Alpha agent, task with the DSP count limited to 6,400 +- 2% (Claude CLI, Sonnet 5.5): kernel and report in HLSmith-Alpha_dsp6400/ (16 x 16 output tile with a 5-wide k vector per cycle, B group on chip, A streamed once per group, six-process dataflow)",
+  "cycles": null,
+  "cycles_kind": "LightningSim (a real cosim of this design was not obtained)",
+  "cycles_lightningsim": 849467,
+  "cycles_csynth_worst": 841650,
+  "dsp": 6399,
+  "lut": 607452,
+  "ff": 885752,
+  "bram18k": 976,
+  "uram": 0,
+  "clock_period_ns_vivado": 2.496,
+  "csim": "Passed! (testbench.cpp)",
+  "rtlcheck": {
+   "tool": "Verilator 5.044 RTL functional check (hlsmith.rtlcheck)",
+   "correct": true,
+   "compared_words": 65536,
+   "mismatches": 0
+  },
+  "source": "cycles: LightningSim v0.2.6 with the HLSmith patches; csynth: Vitis HLS 2023.2; resources: Vivado RTL synthesis"
+ },
+ "agent_dsp6400_pechain": {
+  "design": "HLSmith-Alpha agent, task with the DSP count limited to 6,400 +- 2% and a brief that asks for separate PE functions connected by streams (Claude CLI, Sonnet 5.5): kernel and report in HLSmith-Alpha_pechain/ (4 x 40 grid of 160 PEs with 8 MAC lanes each)",
+  "cycles": null,
+  "cycles_kind": "LightningSim (a real cosim of this design was not obtained)",
+  "cycles_lightningsim": 952661,
+  "cycles_csynth_worst": 853243,
+  "dsp": 6400,
+  "lut": 1101384,
+  "ff": 1495101,
+  "bram18k": 74,
+  "uram": 0,
+  "srl": 84291,
+  "clock_period_ns_vivado": 2.784,
+  "csim": "Passed! (testbench.cpp)",
+  "rtlcheck": {
+   "tool": "Verilator 5.044 RTL functional check (hlsmith.rtlcheck)",
+   "correct": true,
+   "compared_words": 65536,
+   "mismatches": 0
+  },
+  "source": "cycles: LightningSim v0.2.6 with the HLSmith patches; csynth: Vitis HLS 2023.2; resources: Vivado RTL synthesis"
+ },
+ "AutoSA_st3_64pe_simd16": {
+  "design": "AutoSA mm1024, space_time[3], array_part[128,128,32], latency[16,16], simd[16]: 64 PEs of 16 lanes, 5,120 DSP; from the option and shape search of the seven-point audit; top kernel0",
+  "cycles": null,
+  "cycles_kind": "lightningsim",
+  "cycles_lightningsim": 1063613,
+  "csynth_latency": 1112803,
+  "dsp": 5120,
+  "lut": 506056,
+  "ff": 803561,
+  "bram18k": 922,
+  "uram": 0,
+  "csim": "Passed! (AutoSA's kernel_host.cpp)",
+  "rtlcheck": {
+   "tool": "Verilator 5.044 RTL functional check (hlsmith.rtlcheck)",
+   "correct": true,
+   "compared_words": 65536,
+   "method": "C testbench verdict on the RTL outputs AND RTL equals the C kernel's output bit-exact",
+   "rtl_cycles_latency_free_memory": 1063722,
+   "wall_s_total": 3922
+  },
+  "source": "LightningSim v0.2.6 with the HLSmith patches; resources: Vitis HLS 2023.2 csynth on U280; no real cosim",
+  "compared_with": {
+   "128 PEs x SIMD 8 (1,073,810)": "-0.95%",
+   "256 PEs x SIMD 4 (1,078,130)": "-1.35%",
+   "larger tiles 256x128 / 128x256 / 256x256": "1,063,865 / 1,063,865 / 1,068,986"
+  }
+ }
+}

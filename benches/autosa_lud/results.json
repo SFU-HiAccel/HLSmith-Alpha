@@ -1,0 +1,82 @@
+{
+ "part": "xcu280-fsvh2892-2L-e",
+ "clock_ns": 3.33,
+ "sizes": "24x24, fp32",
+ "baseline": {
+  "design": "baseline/plain.cpp (naive implementation)",
+  "cycles": 164745,
+  "cycles_kind": "cosim",
+  "cycles_lightningsim": 163397,
+  "lightningsim_vs_cosim_pct": -0.82,
+  "bram18k": 10,
+  "dsp": 5,
+  "ff": 2956,
+  "lut": 3013,
+  "uram": null,
+  "source": "cosim: Vitis C/RTL cosim (Verilog); LightningSim v0.2.6 with the HLSmith patches; resources: Vitis HLS 2023.2 csynth on U280, part xcu280-fsvh2892-2L-e",
+  "cycles_csynth_worst": 445465
+ },
+ "AutoSA": {
+  "design": "AutoSA N=24, space_time[5], array_part[-1,-1,-1], latency[], flags --use-cplusplus-template --no-reschedule --live-range-reordering; top kernel0",
+  "cycles": 2952,
+  "cycles_kind": "cosim",
+  "cycles_lightningsim": 2891,
+  "lightningsim_vs_cosim_pct": -2.07,
+  "bram18k": 24,
+  "dsp": 1587,
+  "ff": 695279,
+  "lut": 918962,
+  "uram": null,
+  "csim": "Passed! (AutoSA's kernel_host.cpp)",
+  "cosim_check": "testbench post-check on the RTL output printed Passed! with no NaN or inf",
+  "source": "cosim: Vitis C/RTL cosim (Verilog); LightningSim v0.2.6 with the HLSmith patches; resources: Vitis HLS 2023.2 csynth on U280, part xcu280-fsvh2892-2L-e",
+  "selection_reason": "largest N among the AutoSA LU candidates whose RTL output passed the testbench post-check in real cosim (larger N=32, space_time 4 passed C simulation but its RTL output was wrong)",
+  "cycles_csynth_min": 2492,
+  "cycles_csynth_max": 3044,
+  "rtlcheck": {
+   "tool": "Verilator 5.044 RTL functional check (hlsmith.rtlcheck)",
+   "correct": true,
+   "compared_words": 1128,
+   "method": "C testbench verdict on the RTL outputs AND RTL equals the C kernel's output bit-exact",
+   "meaning": "the generated RTL's final memory equals the C kernel's, and the testbench's own golden check passes on the RTL output; cycles are not taken from Verilator"
+  }
+ },
+ "caveats": [
+  "The AutoSA-generated design is checked by AutoSA's own kernel_host.cpp; baseline/testbench.cpp does not fit its interface (kernel0 with packed ports).",
+  "Vitis cosim prints 'Pass' for the AutoSA host even when its post-check fails (the host always returns 0): read the testbench's own Passed!/Failed line.",
+  "AutoSA's paper reports LU only for N=12 to 24 on a different board; these N=24 U280 numbers are our own runs."
+ ],
+ "agent": {
+  "design": "HLSmith-Alpha agent: kernel and report in HLSmith-Alpha/ (Claude CLI, Sonnet 5.5, experiments b1 to b3; the first session's design a1 was abandoned)",
+  "cycles": 1656,
+  "cycles_kind": "cosim",
+  "cycles_lightningsim": 1559,
+  "lightningsim_vs_cosim_pct": -5.86,
+  "cycles_csynth_worst": 2171,
+  "dsp": 115,
+  "lut": 39431,
+  "ff": 78385,
+  "bram18k": 47,
+  "uram": 0,
+  "csim": "Passed! (testbench.cpp)",
+  "cosim_check": "testbench post-check on the RTL output printed Passed!",
+  "rtlcheck": {
+   "tool": "Verilator 5.044 RTL functional check (hlsmith.rtlcheck)",
+   "correct": true,
+   "compared_words": 72,
+   "method": "C testbench verdict on the RTL outputs; the RTL output differs from the C kernel's in 26 of 72 words that the testbench does not check"
+  },
+  "source": "cosim: Vitis C/RTL cosim (Verilog, Pass) with depth= added to the m_axi pragmas of a copy of the kernel; LightningSim v0.2.6 with the HLSmith patches; csynth: Vitis HLS 2023.2; resources: Vivado RTL synthesis"
+ },
+ "ChatHLS": {
+  "design": "ChatHLS result, provided from a separate session",
+  "cycles_kind": "cosim",
+  "cycles": 106385,
+  "cycles_lightningsim": 164360,
+  "cycles_csynth_worst": 457393,
+  "dsp": 5,
+  "lut": 899,
+  "ff": 893,
+  "bram18k": 8
+ }
+}

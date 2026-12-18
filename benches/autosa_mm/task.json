@@ -1,0 +1,38 @@
+{
+ "name": "mm1024",
+ "top": "autosa_mm",
+ "header": "kernel.h",
+ "testbench": "testbench.cpp",
+ "reference": "plain.cpp",
+ "part": "xcu280-fsvh2892-2L-e",
+ "clock_ns": 3.33,
+ "total_macs": 1073741824,
+ "device": {
+  "dsp": 9024,
+  "lut": 1303680,
+  "ff": 2607360,
+  "bram_18k": 4032,
+  "uram": 960
+ },
+ "brief": "C[i][j] = sum_k A[i][k] * B[j][k] (C = A * B^T, overwrite C), I = J = K = 1024, fp32. Keep the exact top signature extern \"C\" void autosa_mm(data_t A[I][K], data_t B[J][K], data_t C[I][J]).",
+ "dsp_window": [
+  6317,
+  7219
+ ],
+ "correct_note": "the testbench checks every output; C is pre-filled with garbage, so C must be overwritten, not accumulated into",
+ "roofline": {
+  "bus_bits": 512,
+  "memory_cycles_overlapped": 131072,
+  "memory_cycles_shared_port": 196608,
+  "partial": false,
+  "derivation": "arrays: A 1,048,576 x 4 B = 4,194,304 B (in); B 1,048,576 x 4 B = 4,194,304 B (in); C 1,048,576 x 4 B = 4,194,304 B (out). Reads 8,388,608 B = 131,072 beats, writes 4,194,304 B = 65,536 beats of 64 B (512 bit). Reads and writes overlapped (separate m_axi ports): 131,072 cycles; on one shared port: 196,608 cycles. Direction taken from the arrays the reference implementation writes (outputs) and the rest (inputs). PARTIAL: the reference also reads back C (accumulators or in-place updates); that is not counted, so the roofline is a lower bound",
+  "assumptions": [
+   "one pass over the data (fused iterations)",
+   "a perfectly utilised bus",
+   "direction from: the arrays the reference implementation writes (outputs) and the rest (inputs)",
+   "the reference also reads back C (accumulators or in-place updates); that is not counted, so the roofline is a lower bound"
+  ]
+ },
+ "roofline_note": "memory roofline: 131,072 cycles when reads and writes overlap on separate m_axi ports (196,608 if they share one port); the kernel reads 8,388,608 B and writes 4,194,304 B per call at 512 bits per cycle. Compute roofline: total multiply-adds (1,073,741,824) / (DSP / 5)",
+ "roofline_source": "init-task"
+}
