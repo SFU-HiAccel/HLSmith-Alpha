@@ -51,11 +51,11 @@ bash scripts/setup_verilator.sh all    # once, optional: the RTL functional chec
 
 python -m hlsmith bench-list                       # the shipped benches
 python -m hlsmith new-task soda_blur work/blur     # a workspace: kernel.cpp (the baseline), bin/hls, the brief, the skills
-python -m hlsmith run work/blur --hours 3          # run the agent (HLSMITH_AGENT) on it
+python -m hlsmith run work/blur --hours 3          # run the agent (HLSMITH_AGENT) on it, then measure its design again (--no-verify skips that)
 python -m hlsmith init-task my_task --write        # a new kernel: derive its rooflines into task.json (see docs/TASKS.md)
 ```
 
-The agent edits `work/blur/kernel.cpp` and measures it with `bin/hls submit csim|synth|cycles|rtlcheck`. When it stops it leaves its best kernel in `kernel.cpp` and a `REPORT.md`. To get numbers you can report, measure the design again from the original task files: `python -m hlsmith verify soda_blur work/blur` (csim, synthesis, cycles and the Verilator check, in a new workspace built from the bench; it also lists any task file the agent changed and any difference from the agent's own numbers). Compare its numbers with the baseline and the SODA-generated design in `benches/soda_blur/results.json`. The number of job submissions and the session time can be limited per run: `new-task --checks N --hours H` (see `docs/TASKS.md`).
+The agent edits `work/blur/kernel.cpp` and measures it with `bin/hls submit csim|synth|cycles|rtlcheck`. When it stops it leaves its best kernel in `kernel.cpp` and a `REPORT.md`. When the agent finishes with a report, `run` measures its design again from the original task files (csim, synthesis, cycles and the Verilator check, in a new folder `work/blur_verify` built from the bench) and says whether it verified; it also lists any task file the agent changed and any difference from the agent's own numbers. Report the numbers of that run. You can repeat it by hand with `python -m hlsmith verify soda_blur work/blur`. Compare its numbers with the baseline and the SODA-generated design in `benches/soda_blur/results.json`. The number of job submissions and the session time can be limited per run: `new-task --checks N --hours H` (see `docs/TASKS.md`).
 
 The local machine is the default (`HLSMITH_RUNNER=local`). A cluster is optional: `HLSMITH_RUNNER=slurm` plus `HLSMITH_SLURM_*` (see `.env.example`) submits each job with `sbatch`. No cluster access is needed otherwise. More in [docs/INSTALL.md](docs/INSTALL.md); known limits in [docs/LIMITS.md](docs/LIMITS.md).
 

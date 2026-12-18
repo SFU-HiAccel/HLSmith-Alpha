@@ -91,6 +91,11 @@ def render(task: dict, s: Settings, skills_note: str) -> str:
     return text
 
 
+def bench_note(ws: Path) -> Path:
+    """The file, beside the workspace folder, that names the bench the workspace was made from (`verify` reads it)."""
+    return ws.parent / (ws.name + ".bench")
+
+
 def build(task_dir: Path, ws: Path, s: Settings | None = None, checks: str | None = None, hours: str | None = None) -> Path:
     s = s or Settings.load()
     ws.mkdir(parents=True, exist_ok=False)
@@ -121,6 +126,7 @@ def build(task_dir: Path, ws: Path, s: Settings | None = None, checks: str | Non
     (ws / "CLAUDE.md").write_text(brief)       # read by Claude Code
     (ws / "AGENTS.md").write_text(brief)       # read by the Codex CLI and other agents
     (ws / "env.json").write_text(json.dumps({"hlsmith_repo": str(REPO)}))
+    bench_note(ws).write_text(str(task_dir.resolve()) + "\n")       # next to the workspace, not in it: the agent cannot change it
     # limits: the option, else the HLSMITH_BUDGET_* setting, else what task.json says
     checks = checks if checks is not None else (s.get("HLSMITH_BUDGET_CHECKS") or None)
     hours = hours if hours is not None else (s.get("HLSMITH_BUDGET_HOURS") or None)

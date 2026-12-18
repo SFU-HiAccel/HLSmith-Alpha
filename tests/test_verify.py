@@ -104,3 +104,80 @@ def test_refuses_an_existing_output_folder(tmp_path, monkeypatch):
 def test_unmodified_workspace_reports_no_changed_files(tmp_path, monkeypatch):
     _, ws = _agent_ws(tmp_path, monkeypatch)
     assert V.changed_task_files(BENCH, ws) == []
+
+
+# --- `hlsmith run` measures the finished design again -------------------------------------------------------------------------
+
+def _finished(tmp_path, monkeypatch, report=True):
+    s, ws = _agent_ws(tmp_path, monkeypatch)
+    if report:
+        (ws / "REPORT.md").write_text("done")
+    return s, ws
+
+
+def _fake_verify(passed, calls):
+    def fn(bench, ws, out=None, s=None, **kw):
+        calls.append((Path(bench), Path(ws), Path(out)))
+        return {"passed": passed, "steps": {"csim": passed}, "kernel": "k", "workspace": str(out), "verified": {"cycles": 1, "dsp": 2},
+                "agent_claimed": {}, "differences_from_agent_run": [], "task_files_changed_in_agent_workspace": [], "local_includes": []}
+    return fn
+
+
+def test_workspace_records_its_bench_beside_itself(tmp_path, monkeypatch):
+    _, ws = _agent_ws(tmp_path, monkeypatch)
+    from hlsmith.agent.workspace import bench_note
+    note = bench_note(ws)
+    assert note.parent == ws.parent and not note.is_relative_to(ws)
+    assert Path(note.read_text().strip()) == BENCH.resolve()
+
+
+def test_run_verifies_after_a_finished_agent(tmp_path, monkeypatch, capsys):
+    s, ws = _finished(tmp_path, monkeypatch)
+    calls = []
+    assert V.after_run(ws, 0, False, s, _fake_verify(True, calls)) == 0
+    assert len(calls) == 1 and calls[0][0] == BENCH.resolve() and calls[0][2] == ws.parent / "agent_verify"
+    assert "VERIFIED" in capsys.readouterr().out
+
+
+def test_run_fails_when_the_design_does_not_verify(tmp_path, monkeypatch):
+    s, ws = _finished(tmp_path, monkeypatch)
+    assert V.after_run(ws, 0, False, s, _fake_verify(False, [])) == 1
+
+
+def test_no_verify_and_unfinished_runs_skip_it(tmp_path, monkeypatch):
+    s, ws = _finished(tmp_path, monkeypatch)
+    calls = []
+    assert V.after_run(ws, 0, True, s, _fake_verify(True, calls)) == 0          # --no-verify
+    assert V.after_run(ws, 2, False, s, _fake_verify(True, calls)) == 2         # the agent failed or timed out
+    (ws / "REPORT.md").unlink()
+    assert V.after_run(ws, 0, False, s, _fake_verify(True, calls)) == 0         # no report
+    assert calls == []
+
+
+def test_missing_bench_note_only_says_so(tmp_path, monkeypatch, capsys):
+    s, ws = _finished(tmp_path, monkeypatch)
+    from hlsmith.agent.workspace import bench_note
+    bench_note(ws).unlink()
+    calls = []
+    assert V.after_run(ws, 0, False, s, _fake_verify(True, calls)) == 0
+    assert calls == [] and "not verified" in capsys.readouterr().err
+
+
+def test_a_second_run_gets_a_new_folder(tmp_path, monkeypatch):
+    s, ws = _finished(tmp_path, monkeypatch)
+    (tmp_path / "agent_verify").mkdir()
+    calls = []
+    V.after_run(ws, 0, False, s, _fake_verify(True, calls))
+    assert calls[0][2] == tmp_path / "agent_verify2"
+
+
+def test_main_passes_no_verify_on(tmp_path, monkeypatch):
+    import hlsmith.__main__ as M
+    import hlsmith.agent.run as AR
+    s, ws = _finished(tmp_path, monkeypatch)
+    seen = []
+    monkeypatch.setattr(AR, "run", lambda w, h: 0)
+    monkeypatch.setattr(V, "after_run", lambda w, rc, nv=False, *a, **k: seen.append((Path(w), rc, nv)) or rc)
+    assert M.main(["run", str(ws), "--hours", "1", "--no-verify"]) == 0
+    assert M.main(["run", str(ws), "--hours", "1"]) == 0
+    assert seen == [(ws.resolve(), 0, True), (ws.resolve(), 0, False)]

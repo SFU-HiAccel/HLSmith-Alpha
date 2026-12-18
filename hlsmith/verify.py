@@ -155,6 +155,36 @@ def _text(r: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def free_out(ws: Path) -> Path:
+    """`WORKDIR_verify`, or `WORKDIR_verify2`, ... the first that does not exist yet (a workspace can be run again)."""
+    ws = Path(ws).resolve()
+    out = ws.parent / (ws.name + "_verify")
+    n = 2
+    while out.exists():
+        out = ws.parent / f"{ws.name}_verify{n}"
+        n += 1
+    return out
+
+
+def after_run(ws: Path, rc: int, no_verify: bool = False, s: Settings | None = None, verify_fn=None) -> int:
+    """What `hlsmith run` does when the agent has stopped: if it finished with a report, measure its design again from the
+    bench's own files. Returns the exit code of the run: that of the agent, or 1 if the design did not verify."""
+    ws = Path(ws).resolve()
+    if no_verify or rc != 0 or not (ws / "REPORT.md").exists():
+        return rc
+    from .agent.workspace import bench_note
+    note = bench_note(ws)
+    if not note.is_file():
+        print(f"not verified: {note.name} (the bench this workspace was made from) is missing; "
+              f"run `python -m hlsmith verify BENCH {ws}` yourself", file=sys.stderr)
+        return rc
+    out = free_out(ws)
+    print(f"verifying {ws / 'kernel.cpp'} against the original task files, in {out} ...", flush=True)
+    report = (verify_fn or verify)(Path(note.read_text().strip()), ws, out=out, s=s)
+    print(_text(report), end="")
+    return 0 if report["passed"] else 1
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 2 or argv[0] in ("-h", "--help"):
         print(__doc__)
