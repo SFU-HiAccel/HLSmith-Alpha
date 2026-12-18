@@ -5,7 +5,7 @@ HLSmith-Alpha needs Python 3.9 or newer and has no required Python packages. Eve
 ## Quick start on a local machine
 
 ```bash
-cp .env.example .env              # set HLSMITH_VITIS_SETTINGS to the Vitis 2023.2 settings64.sh
+cp .env.example .env              # set HLSMITH_VITIS_SETTINGS to the Vitis 2023.1 or 2023.2 settings64.sh
 python -m hlsmith.doctor          # shows what is found and what is missing, with a fix for each item
 bash scripts/setup_lightningsim.sh    # once
 bash scripts/setup_verilator.sh all   # once, only for the RTL functional check
@@ -32,6 +32,7 @@ Set `HLSMITH_RUNNER=slurm`, `HLSMITH_SLURM_ACCOUNT` and, if needed, `HLSMITH_SLU
 | Python >= 3.9 | always | interpreter version |
 | Vitis settings script | `HLSMITH_VITIS_SETTINGS` is set | the file exists |
 | Vitis HLS (csim, csynth) | always | `vitis-run` or `vitis_hls` is on PATH after sourcing the settings |
+| Vitis HLS version | always (a warning, not a failure) | 2023.1 or 2023.2, read from the install path or the tool's version output; other versions get a warning |
 | Vivado (RTL synthesis) | `HLSMITH_SYNTH_BACKEND=vivado` or `HLSMITH_CYCLES_BACKEND=cosim` | `vivado` on PATH |
 | LightningSim (patched) | `HLSMITH_CYCLES_BACKEND=lightningsim` (or fallback allowed) | `bin/` exists in `HLSMITH_LIGHTNINGSIM_HOME` |
 | Verilator | `HLSMITH_RTL_CHECK=verilator` (with `cosim` or `none` it is not needed) | `verilator --version` runs (PATH or `HLSMITH_VERILATOR_HOME`) |

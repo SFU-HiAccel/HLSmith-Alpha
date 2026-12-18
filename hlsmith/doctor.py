@@ -1,12 +1,14 @@
 """`python -m hlsmith.doctor`: check that everything the configuration needs is present, and say what to fix.
 
-It runs no synthesis. Exit code 0 means every tool the *chosen* backends need was found; 1 means something is missing.
+It runs no synthesis. Exit code 0 means every tool the *chosen* backends need was found; 1 means something is missing. A warning (for example an
+untested Vitis version) does not change the exit code.
 A missing tool only matters if the configuration uses it (for example Slurm is not needed with HLSMITH_RUNNER=local).
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -14,7 +16,19 @@ import sys
 
 from .config import Settings
 
-OK, MISSING, SKIP = "ok", "MISSING", "not needed"
+OK, MISSING, SKIP, WARN = "ok", "MISSING", "not needed", "warning"
+SUPPORTED_VITIS = ("2023.1", "2023.2")      # the report formats, LightningSim's m_axi model and the Verilator check are made for these
+_VERSION = re.compile(r"(?<![\d.])(20\d\d\.\d)(?![\d])")
+
+
+def vitis_version(s: Settings, exe: str) -> str | None:
+    """The Vitis HLS version of `exe`: from its install path (.../2023.2/bin/...), else from the tool's own version output."""
+    m = _VERSION.search(exe)
+    if m:
+        return m.group(1)
+    flag = "-version" if exe.endswith("vitis_hls") else "--version"
+    m = _VERSION.search(_shell(s, f"{shlex.quote(exe)} {flag} 2>&1 | head -n 5"))
+    return m.group(1) if m else None
 
 
 def _shell(settings: Settings, snippet: str) -> str:
@@ -42,7 +56,15 @@ def run_checks(s: Settings) -> list[dict]:
     need_viv = s.get("HLSMITH_SYNTH_BACKEND") == "vivado" or s.get("HLSMITH_CYCLES_BACKEND") == "cosim"
     hls_found = tools["vitis-run"] or tools["vitis_hls"]
     add("Vitis HLS (csim, csynth)", OK if hls_found else MISSING, hls_found or "not on PATH",
-        "set HLSMITH_VITIS_SETTINGS to the Vitis 2023.2 settings64.sh" if need_hls else "")
+        "set HLSMITH_VITIS_SETTINGS to the Vitis 2023.1 or 2023.2 settings64.sh" if need_hls else "")
+    if hls_found:
+        ver = vitis_version(s, hls_found)
+        if ver in SUPPORTED_VITIS:
+            add("Vitis HLS version", OK, ver + ("" if ver == "2023.2" else " (our measurements were made with 2023.2)"))
+        else:
+            add("Vitis HLS version", WARN, ver or "not detected",
+                "HLSmith is made for Vitis HLS " + " or ".join(SUPPORTED_VITIS) + "; with another version the numbers can be wrong or "
+                "a step can fail. Compare a result with HLSMITH_CYCLES_BACKEND=cosim before trusting it")
     add("Vivado (RTL synthesis)", OK if tools["vivado"] else (MISSING if need_viv else SKIP),
         tools["vivado"] or "not on PATH",
         "set HLSMITH_VITIS_SETTINGS / HLSMITH_VIVADO_SETTINGS, or choose HLSMITH_SYNTH_BACKEND=csynth")
@@ -111,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
         w = max(len(r["check"]) for r in rows)
         for r in rows:
             print(f"[{r['status']:^10}] {r['check']:<{w}}  {r['detail']}")
-            if r["status"] == MISSING and r["fix"]:
+            if r["status"] in (MISSING, WARN) and r["fix"]:
                 print(f"{'':14}-> {r['fix']}")
         print(f"\nsynthesis: {s.get('HLSMITH_SYNTH_BACKEND')}   cycles: {s.get('HLSMITH_CYCLES_BACKEND')}   "
               f"runner: {s.get('HLSMITH_RUNNER')}   agent: {s.get('HLSMITH_AGENT')}")
