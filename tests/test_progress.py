@@ -32,8 +32,8 @@ def test_prints_edits_commands_and_job_results(tmp_path):
     (ws / "exp" / "a1" / "rtlcheck_summary.json").write_text(json.dumps({"correct": False, "mismatches": 5, "first_mismatch": "word 3"}))
     pr.poll()
     text = out.getvalue()
-    for want in ("[agent] writing kernel.cpp", "[agent] bin/hls submit csim --tag a1", "[diagnosis] bin/hls diag a1", "[agent] csim passes.",
-                 "[csim a1] running C simulation (Vitis HLS)", "[csim a1] PASS (Passed!)", "DSP 64", "33,043 cycles (lightningsim)",
+    for want in ("[agent] writing kernel.cpp", "[csim a1] starting C-Simulation", "[diagnosis] diagnosis", "[agent] csim passes.",
+                 "[csim a1] running C-Simulation (Vitis HLS)", "[csim a1] PASS (Passed!)", "DSP 64", "33,043 cycles (lightningsim)",
                  "[rtlcheck a1] FAIL: 5 mismatches, first: word 3"):
         assert want in text, want
     assert "ls" not in [l.split("] ", 1)[1] for l in text.splitlines()]
@@ -70,14 +70,14 @@ def test_failed_jobs_say_why():
 
 def test_the_job_line_names_the_tool_the_settings_chose(tmp_path, monkeypatch):
     from hlsmith.agent.progress import what
-    assert "LightningSim" in what("cycles", {"cycles": "lightningsim"}) and "co-simulation" in what("cycles", {"cycles": "cosim"})
-    assert "Verilator" in what("rtlcheck", {"rtlcheck": "verilator"}) and "co-simulation" in what("rtlcheck", {"rtlcheck": "cosim"})
+    assert "LightningSim" in what("cycles", {"cycles": "lightningsim"}) and "Co-Simulation" in what("cycles", {"cycles": "cosim"})
+    assert "Verilator" in what("rtlcheck", {"rtlcheck": "verilator"}) and "Co-Simulation" in what("rtlcheck", {"rtlcheck": "cosim"})
     assert "Vivado" in what("synth", {"synth": "vivado"}) and "Vivado" not in what("synth", {"synth": "csynth"})
     monkeypatch.setenv("HLSMITH_CYCLES_BACKEND", "cosim")
     ws, out = _ws(tmp_path), io.StringIO()
     (ws / "exp" / "a1" / "cycles.job").write_text("1")
     Progress(ws, out).poll()
-    assert "real Vitis C/RTL co-simulation" in out.getvalue() and "LightningSim" not in out.getvalue()
+    assert "Co-Simulation (real Vitis C/RTL" in out.getvalue() and "LightningSim" not in out.getvalue()
 
 
 def test_stop_line_counts_tool_calls_and_says_whether_the_report_exists(tmp_path):
@@ -94,3 +94,17 @@ def test_stop_line_counts_tool_calls_and_says_whether_the_report_exists(tmp_path
         t.write(json.dumps({"type": "result", "num_turns": 30}) + "\n")
     pr.poll()
     assert "stopped with REPORT.md written (2 tool calls" in out.getvalue()
+
+
+def test_bin_hls_commands_are_said_in_words():
+    from hlsmith.agent.progress import command_words as w
+    ls, co = {"cycles": "lightningsim"}, {"cycles": "cosim"}
+    assert w("bin/hls submit csim --tag a2", ls) == ("csim a2", "starting C-Simulation")
+    assert w("bin/hls submit synth --tag a2", ls) == ("synth a2", "starting RTL Synthesis")
+    assert w("bin/hls submit rtlcheck --tag a2", ls) == ("rtlcheck a2", "starting RTL Functional Simulation")
+    assert w("bin/hls submit cycles --tag a2", ls)[1] == "starting Fast RTL Cycle Simulation"
+    assert w("bin/hls submit cycles --tag a2", co)[1] == "starting Co-Simulation"
+    assert w("bin/hls wait 7 --max 540", ls) == ("agent", "waiting for the job")
+    assert w("bin/hls result a2", ls) == ("agent", "checking the result")
+    assert w("bin/hls result a2; bin/hls diag a2", ls) == ("diagnosis", "checking the result and diagnosis")
+    assert w("ls exp", ls) is None

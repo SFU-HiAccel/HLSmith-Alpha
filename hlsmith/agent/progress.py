@@ -9,6 +9,7 @@ Nothing here changes the run: it only reads files, and a file it cannot parse ye
 from __future__ import annotations
 
 import json
+import re
 import sys
 import threading
 import time
@@ -19,17 +20,56 @@ NAME = {"csim": "csim", "synth": "synth", "cycles": "cycles", "rtlcheck": "rtlch
 def what(mode: str, backends: dict) -> str:
     """What a job does, with the tool the settings chose for it."""
     if mode == "csim":
-        return "C simulation (Vitis HLS)"
+        return "C-Simulation (Vitis HLS)"
     if mode == "synth":
-        return ("Vitis HLS csynth, then Vivado RTL synthesis" if backends.get("synth") == "vivado"
-                else "Vitis HLS csynth (resources are its estimate)")
+        return ("RTL Synthesis (Vitis HLS csynth, then Vivado)" if backends.get("synth") == "vivado"
+                else "RTL Synthesis (Vitis HLS csynth; resources are its estimate)")
     if mode == "cycles":
-        return ("cycle count with LightningSim" if backends.get("cycles") == "lightningsim"
-                else "cycle count with real Vitis C/RTL co-simulation (can take hours)")
-    return {"verilator": "RTL functional check with Verilator",
-            "cosim": "RTL functional check with real Vitis C/RTL co-simulation",
-            "none": "RTL functional check (switched off)"}.get(backends.get("rtlcheck"), "RTL functional check")
+        return ("Fast RTL Cycle Simulation (LightningSim)" if backends.get("cycles") == "lightningsim"
+                else "Co-Simulation (real Vitis C/RTL; can take hours)")
+    return {"verilator": "RTL Functional Simulation (Verilator)",
+            "cosim": "RTL Functional Simulation (real Vitis C/RTL Co-Simulation)",
+            "none": "RTL Functional Simulation (switched off)"}.get(backends.get("rtlcheck"), "RTL Functional Simulation")
 DIAGNOSIS = ("diag", "explain", "roofline")
+
+
+def command_words(cmd: str, backends: dict) -> tuple[str, str] | None:
+    """A shell command of the agent that runs `bin/hls`, said in words: (tag, sentence). None if it does not run `bin/hls`.
+    Several `bin/hls` calls in one command become one sentence (`result` then `diag` = checking the result and diagnosis)."""
+    parts, tag = [], "agent"
+    for seg in re.split(r"[;&|\n]+", cmd):
+        w = seg.split()
+        while w and "=" in w[0] and not w[0].startswith(("bin/", "./")):     # VAR=value prefix
+            w = w[1:]
+        if not w or w[0] not in ("bin/hls", "./bin/hls"):
+            continue
+        sub_ = w[1] if len(w) > 1 else ""
+        if sub_ == "submit" and len(w) > 2:
+            mode = w[2]
+            parts.append("starting " + {"csim": "C-Simulation", "synth": "RTL Synthesis", "rtlcheck": "RTL Functional Simulation",
+                                        "cycles": ("Fast RTL Cycle Simulation" if backends.get("cycles") == "lightningsim"
+                                                   else "Co-Simulation")}.get(mode, mode))
+            if "--tag" in w[3:] and w.index("--tag") + 1 < len(w):
+                tag = f"{NAME.get(mode, mode)} {w[w.index('--tag') + 1]}"
+        elif sub_ == "wait":
+            parts.append("waiting for the job")
+        elif sub_ == "result":
+            parts.append("checking the result")
+        elif sub_ in ("diag", "explain"):
+            parts.append("diagnosis" if sub_ == "diag" else "explaining where the cycles went")
+            tag = "diagnosis"
+        elif sub_ == "roofline":
+            parts.append("computing the lower bounds on the cycle count")
+            tag = "diagnosis"
+        elif sub_ == "list":
+            parts.append("listing the experiments")
+        elif sub_ == "clean":
+            parts.append("packing finished experiments to save files")
+        else:
+            parts.append(seg.strip()[:100])
+    if not parts:
+        return None
+    return tag, " and ".join(parts)
 
 
 def _n(x) -> str:
@@ -102,10 +142,9 @@ class Progress:
                         self.line("agent", f"{'writing' if name == 'Write' else 'editing'} {self._rel(inp.get('file_path', '?'))}")
                     elif name == "Bash":
                         cmd = (inp.get("command") or "").strip()
-                        if cmd.startswith(("bin/hls", "./bin/hls")):
-                            words = cmd.split()
-                            tag = "diagnosis" if len(words) > 1 and words[1] in DIAGNOSIS else "agent"
-                            self.line(tag, cmd[:150])
+                        said = command_words(cmd, self.backends)
+                        if said:
+                            self.line(*said)
         elif kind == "result":
             minutes = (time.time() - self.t0) / 60
             if (self.ws / "REPORT.md").exists():
