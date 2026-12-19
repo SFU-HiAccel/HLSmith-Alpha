@@ -33,7 +33,7 @@ def test_prints_edits_commands_and_job_results(tmp_path):
     pr.poll()
     text = out.getvalue()
     for want in ("[agent] writing kernel.cpp", "[agent] bin/hls submit csim --tag a1", "[diagnosis] bin/hls diag a1", "[agent] csim passes.",
-                 "[csim a1] running C simulation", "[csim a1] PASS (Passed!)", "DSP 64", "33,043 cycles (lightningsim)",
+                 "[csim a1] running C simulation (Vitis HLS)", "[csim a1] PASS (Passed!)", "DSP 64", "33,043 cycles (lightningsim)",
                  "[rtlcheck a1] FAIL: 5 mismatches, first: word 3"):
         assert want in text, want
     assert "ls" not in [l.split("] ", 1)[1] for l in text.splitlines()]
@@ -66,3 +66,31 @@ def test_failed_jobs_say_why():
     assert describe("csim", {"correct": False, "error": "mismatch at 3"}).startswith("FAIL: mismatch at 3")
     assert describe("synth", {"success": False, "error": "no top"}).startswith("FAILED: no top")
     assert describe("cycles", {"failed": "deadlock"}).startswith("FAILED: deadlock")
+
+
+def test_the_job_line_names_the_tool_the_settings_chose(tmp_path, monkeypatch):
+    from hlsmith.agent.progress import what
+    assert "LightningSim" in what("cycles", {"cycles": "lightningsim"}) and "co-simulation" in what("cycles", {"cycles": "cosim"})
+    assert "Verilator" in what("rtlcheck", {"rtlcheck": "verilator"}) and "co-simulation" in what("rtlcheck", {"rtlcheck": "cosim"})
+    assert "Vivado" in what("synth", {"synth": "vivado"}) and "Vivado" not in what("synth", {"synth": "csynth"})
+    monkeypatch.setenv("HLSMITH_CYCLES_BACKEND", "cosim")
+    ws, out = _ws(tmp_path), io.StringIO()
+    (ws / "exp" / "a1" / "cycles.job").write_text("1")
+    Progress(ws, out).poll()
+    assert "real Vitis C/RTL co-simulation" in out.getvalue() and "LightningSim" not in out.getvalue()
+
+
+def test_stop_line_counts_tool_calls_and_says_whether_the_report_exists(tmp_path):
+    ws, out = _ws(tmp_path), io.StringIO()
+    pr = Progress(ws, out)
+    with open(ws / "transcript.jsonl", "a") as t:
+        t.write(_tool("Write", file_path=str(ws / "kernel.cpp")))
+        t.write(_tool("Bash", command="bin/hls submit csim --tag a1"))
+        t.write(json.dumps({"type": "result", "num_turns": 23}) + "\n")
+    pr.poll()
+    assert "stopped without REPORT.md (2 tool calls" in out.getvalue() and "23" not in out.getvalue()
+    (ws / "REPORT.md").write_text("x")
+    with open(ws / "transcript.jsonl", "a") as t:
+        t.write(json.dumps({"type": "result", "num_turns": 30}) + "\n")
+    pr.poll()
+    assert "stopped with REPORT.md written (2 tool calls" in out.getvalue()

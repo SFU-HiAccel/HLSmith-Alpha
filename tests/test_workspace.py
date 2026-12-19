@@ -107,7 +107,7 @@ def test_workspace_does_not_name_the_benchmark_or_its_generator(bench, tmp_path,
     stem = bench.name.split("_", 1)[1]
     for f in ws.rglob("*"):
         if f.is_file() and "knowledge" not in f.parts:
-            assert not re.search(r"soda|autosa", f.name + f.read_text(errors="ignore"), re.I), f.name
+            assert not re.search(r"soda|autosa|sobel|blur|erosion", f.name + f.read_text(errors="ignore"), re.I), f.name
         if f.is_file():
             assert stem not in f.name or stem == "mm" or stem == "lud", f.name
     task = json.loads((ws / "task.json").read_text())
@@ -126,3 +126,15 @@ def test_an_unknown_generator_name_stops_the_build(tmp_path, monkeypatch):
     (d / "testbench.cpp").write_text((d / "testbench.cpp").read_text() + "\n// from the Soda-like tool\n")
     with pytest.raises(SystemExit):
         build(d, tmp_path / "ws", _settings(tmp_path, monkeypatch))
+
+
+def test_an_existing_workspace_folder_is_refused_with_a_message(tmp_path, monkeypatch):
+    """No traceback: say that the folder exists, and leave it as it is."""
+    d = _task_dir(BENCHES[0], tmp_path)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "mine.txt").write_text("keep")
+    with pytest.raises(SystemExit) as e:
+        build(d, ws, _settings(tmp_path, monkeypatch))
+    assert "already exists" in str(e.value)
+    assert [f.name for f in ws.iterdir()] == ["mine.txt"]

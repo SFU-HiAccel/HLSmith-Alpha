@@ -297,7 +297,9 @@ def text(f: dict) -> str:
                        + (" (they are not the limit)" if f["cycles"] and st["fifo_cost"] < 0.01 * f["cycles"] else ""))
         full = [g for g in st["fifos"] if g["full"]]
         for g in st["fifos"][:6]:
-            out.append(f"  streams `{g['family']}` x{g['count']}: depth {g['depth']}, largest occupancy {g['observed']}, needed unbounded {g['needed']}, full at depth: {g['full']}")
+            out.append(f"  streams `{g['family']}` x{g['count']}: depth {g['depth']}, largest occupancy {g['observed']}, peak occupancy with unlimited depth {g['needed']}, full at depth: {g['full']}")
+        if st["fifos"][:6]:
+            out.append("  (the peak with unlimited depth is the backlog when nothing holds the producer back; it is a depth to set only if the unlimited run above is faster)")
         for g in st["held_back"][:6]:
             out.append(f"  `{g['family']}` would end at {g['end_optimal']:,} instead of {g['end']:,} with unbounded FIFOs")
         for a in st["axi"]:

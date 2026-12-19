@@ -16,8 +16,19 @@ from pathlib import Path
 
 MODES = ("csim", "synth", "cycles", "rtlcheck")
 NAME = {"csim": "csim", "synth": "synth", "cycles": "cycles", "rtlcheck": "rtlcheck"}
-WHAT = {"csim": "C simulation", "synth": "synthesis", "cycles": "cycle simulation (LightningSim or cosim)",
-        "rtlcheck": "RTL functional check"}
+def what(mode: str, backends: dict) -> str:
+    """What a job does, with the tool the settings chose for it."""
+    if mode == "csim":
+        return "C simulation (Vitis HLS)"
+    if mode == "synth":
+        return ("Vitis HLS csynth, then Vivado RTL synthesis" if backends.get("synth") == "vivado"
+                else "Vitis HLS csynth (resources are its estimate)")
+    if mode == "cycles":
+        return ("cycle count with LightningSim" if backends.get("cycles") == "lightningsim"
+                else "cycle count with real Vitis C/RTL co-simulation (can take hours)")
+    return {"verilator": "RTL functional check with Verilator",
+            "cosim": "RTL functional check with real Vitis C/RTL co-simulation",
+            "none": "RTL functional check (switched off)"}.get(backends.get("rtlcheck"), "RTL functional check")
 DIAGNOSIS = ("diag", "explain", "roofline")
 
 
@@ -56,7 +67,11 @@ def describe(mode: str, s: dict) -> str:
 
 class Progress:
     def __init__(self, ws: Path, out=None, interval: float = 2.0):
+        from ..config import Settings
         self.ws, self.out, self.interval = Path(ws), out or sys.stdout, interval
+        s = Settings.load(workspace=self.ws)
+        self.backends = {"synth": s.get("HLSMITH_SYNTH_BACKEND"), "cycles": s.get("HLSMITH_CYCLES_BACKEND"), "rtlcheck": s.get("HLSMITH_RTL_CHECK")}
+        self.t0, self.tools = time.time(), 0
         self.offset = 0
         self.started: set = set()
         self.done: set = set()
@@ -81,6 +96,7 @@ class Progress:
                 if c.get("type") == "text" and c.get("text", "").strip():
                     self.line("agent", c["text"].strip().splitlines()[0][:150])
                 elif c.get("type") == "tool_use":
+                    self.tools += 1
                     name, inp = c.get("name"), c.get("input") or {}
                     if name in ("Write", "Edit"):
                         self.line("agent", f"{'writing' if name == 'Write' else 'editing'} {self._rel(inp.get('file_path', '?'))}")
@@ -91,7 +107,12 @@ class Progress:
                             tag = "diagnosis" if len(words) > 1 and words[1] in DIAGNOSIS else "agent"
                             self.line(tag, cmd[:150])
         elif kind == "result":
-            self.line("agent", f"turn finished ({e.get('num_turns', '?')} steps)" + (" with an error" if e.get("is_error") else ""))
+            minutes = (time.time() - self.t0) / 60
+            if (self.ws / "REPORT.md").exists():
+                self.line("agent", f"stopped with REPORT.md written ({self.tools} tool calls, {minutes:.0f} min so far)")
+            else:
+                self.line("agent", f"stopped without REPORT.md ({self.tools} tool calls, {minutes:.0f} min so far)"
+                          + (", with an error" if e.get("is_error") else "") + "; hlsmith asks it to continue unless time is up")
 
     def _transcript(self) -> None:
         f = self.ws / "transcript.jsonl"
@@ -122,7 +143,7 @@ class Progress:
                 key = (d.name, mode)
                 if (d / f"{mode}.job").exists() and key not in self.started:
                     self.started.add(key)
-                    self.line(f"{NAME[mode]} {d.name}", f"running {WHAT[mode]}")
+                    self.line(f"{NAME[mode]} {d.name}", f"running {what(mode, self.backends)}")
                 sf = d / f"{mode}_summary.json"
                 if sf.exists() and key not in self.done:
                     try:

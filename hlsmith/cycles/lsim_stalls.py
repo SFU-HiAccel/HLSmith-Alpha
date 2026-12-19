@@ -3,7 +3,7 @@
 writes what the stall analysis knows:
 
   * the cycle count again with every FIFO unbounded ("optimal"): the difference is what the finite FIFO depths cost;
-  * per FIFO: the depth in the design, the largest occupancy seen with that depth, and the occupancy needed when nothing is held back;
+  * per FIFO: the depth in the design, the largest occupancy seen with that depth, and the peak occupancy when no FIFO is limited (the key is `needed`; it is a backlog bound, not the depth a design requires);
   * per module: start and end with the real depths and with unbounded ones;
   * per m_axi interface: how many requests and data beats, the busy window, the read latency seen by the model, the most reads in flight.
 

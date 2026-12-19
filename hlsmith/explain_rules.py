@@ -111,9 +111,9 @@ def fifo_cost(f):
     if not st or st["fifo_cost"] is None or not total or st["fifo_cost"] < LATE / 2 * total:
         return []
     need = [g for g in st["fifos"] if g["needed"] > (g["depth"] or 0)][:4]
-    return [{"title": "finite FIFO depths cost cycles", "evidence": f"with unbounded FIFOs the kernel takes {st['end_optimal']:,} cycles instead of {st['end']:,}; streams that need more than their depth: "
-                                                                    + ", ".join(f"`{g['family']}` (depth {g['depth']}, needs {g['needed']})" for g in need),
-             "try": "deepen those streams (#pragma HLS STREAM variable=... depth=...) to about the needed occupancy and compare the cycles", "cycles_at_stake": st["fifo_cost"]}]
+    return [{"title": "finite FIFO depths cost cycles", "evidence": f"with unbounded FIFOs the kernel takes {st['end_optimal']:,} cycles instead of {st['end']:,}; streams whose peak with unlimited depth is above their depth: "
+                                                                    + ", ".join(f"`{g['family']}` (depth {g['depth']}, peak {g['needed']} with unlimited depth)" for g in need),
+             "try": "deepen those streams (#pragma HLS STREAM variable=... depth=...) and compare the cycles; the unlimited-depth peak is an upper bound (a faster producer builds a backlog that no depth removes), so try smaller depths too", "cycles_at_stake": st["fifo_cost"]}]
 
 
 def latency_bound_ports(f):

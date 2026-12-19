@@ -98,11 +98,12 @@ def render(task: dict, s: Settings, skills_note: str) -> str:
 # are removed from the comments. The bench folder itself is not changed, so every measured result stays as it was.
 NEUTRAL_HEADER = "kernel.h"
 NEUTRAL_TOP = "workload"
-_GENERATOR = re.compile(r"soda|autosa", re.I)
+_GENERATOR = re.compile(r"soda|autosa", re.I)       # generator names; a user's own kernel may be called anything else
 _SCRUB = [
     (re.compile(r"[ \t]*\((?:[\w.-]+/)*[\w-]+\.soda\)"), ""),                              # (tests/src/sobel2d.soda)
     (re.compile(r"\(AutoSA autosa_tests/\w+, ([^)]*)\)"), r"(\1)"),                          # (AutoSA autosa_tests/lu, uniform ...)
     (re.compile(r"\b(?:SODA|AutoSA) (?:kernel|benchmark) '\w+'"), "stencil kernel"),
+    (re.compile(r"\bsobel ([xy])\b"), r"\1 filter"),                                       # "(sobel x)" names the benchmark
     (re.compile(r"\bSODA\b"), "stencil"),
     (re.compile(r"\bAutoSA's\b"), "the original's"),
     (re.compile(r"\bAutoSA\b"), "the original"),
@@ -125,6 +126,8 @@ def rename_text(text: str, names: dict[str, str]) -> str:
         if old.endswith((".h", ".hpp")):
             stem = re.sub(r"\W", "_", Path(old).name.upper())
             text = text.replace(old, new).replace(stem, re.sub(r"\W", "_", new.upper()))
+            bench = re.escape(Path(old).stem)                  # identifiers named after the benchmark: blur_y -> out_y
+            text = re.sub(rf"\b{bench}(?=_|\b)", "out", text)
         else:
             text = re.sub(rf"\b{re.escape(old)}\b", new, text)
     return text
@@ -173,7 +176,10 @@ def bench_note(ws: Path) -> Path:
 
 def build(task_dir: Path, ws: Path, s: Settings | None = None, checks: str | None = None, hours: str | None = None) -> Path:
     s = s or Settings.load()
-    ws.mkdir(parents=True, exist_ok=False)
+    if ws.exists():
+        raise SystemExit(f"{ws} already exists. Exiting: nothing was changed. Use another folder name, or remove it first "
+                         f"(`rm -rf {ws} {bench_note(ws)}`).")
+    ws.mkdir(parents=True)
     # A bench folder keeps task.json next to baseline/ (and AutoSA/ or SODA/); a plain task folder has everything in one place.
     src_dir = task_dir / "baseline" if (task_dir / "baseline").is_dir() else task_dir
     for f in src_dir.iterdir():

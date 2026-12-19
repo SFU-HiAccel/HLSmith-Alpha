@@ -132,7 +132,9 @@ def verify(bench: Path, ws: Path, tag: str | None = None, out: Path | None = Non
                 echo(f"verify {mode}", "skipped: synthesis did not succeed")
             continue
         if echo:
-            echo(f"verify {mode}", "running")
+            from .agent.progress import what
+            echo(f"verify {mode}", "running " + what(mode, {"synth": s.get("HLSMITH_SYNTH_BACKEND"), "cycles": s.get("HLSMITH_CYCLES_BACKEND"),
+                                                          "rtlcheck": s.get("HLSMITH_RTL_CHECK")}))
         jid = runner.submit(exp, mode)
         st = "RUNNING"
         while st in ("RUNNING", "PENDING"):
