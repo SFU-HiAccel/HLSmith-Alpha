@@ -89,7 +89,7 @@ def test_stop_line_counts_tool_calls_and_says_whether_the_report_exists(tmp_path
         t.write(_tool("Bash", command="bin/hls submit csim --tag a1"))
         t.write(json.dumps({"type": "result", "num_turns": 23}) + "\n")
     pr.poll()
-    assert "stopped without REPORT.md (2 tool calls" in out.getvalue() and "23" not in out.getvalue()
+    assert "stopped without REPORT.md (2 tool calls" in out.getvalue() and "23 tool" not in out.getvalue()      # the turn count of the CLI is not shown (times may contain "23")
     (ws / "REPORT.md").write_text("x")
     with open(ws / "transcript.jsonl", "a") as t:
         t.write(json.dumps({"type": "result", "num_turns": 30}) + "\n")

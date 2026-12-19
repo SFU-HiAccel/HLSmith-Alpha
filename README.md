@@ -51,7 +51,7 @@ bash scripts/setup_verilator.sh all    # once, optional: the RTL functional chec
 
 python -m hlsmith bench-list                       # the shipped benches (the names new-task takes)
 python -m hlsmith new-task soda_blur work/blur     # a workspace: kernel.cpp (the baseline), bin/hls, the brief, the skills
-python -m hlsmith run work/blur --hours 3          # run the agent (HLSMITH_AGENT) on it, then measure its design again (--no-verify skips that); --quiet hides the progress lines
+python -m hlsmith run work/blur --hours 3          # run the agent (HLSMITH_AGENT) on it, then measure its design again (--no-verify skips that); --quiet hides the progress lines; `--hours=3` works too
 python -m hlsmith init-task my_task --write        # a new kernel: derive its rooflines into task.json (see docs/TASKS.md)
 ```
 
