@@ -107,7 +107,7 @@ def test_workspace_does_not_name_the_benchmark_or_its_generator(bench, tmp_path,
     stem = bench.name.split("_", 1)[1]
     for f in ws.rglob("*"):
         if f.is_file() and "knowledge" not in f.parts:
-            assert not re.search(r"soda|autosa|sobel|blur|erosion", f.name + f.read_text(errors="ignore"), re.I), f.name
+            assert not re.search(r"soda|autosa|sobel|blur|erosion|stencil", f.name + f.read_text(errors="ignore"), re.I), f.name
         if f.is_file():
             assert stem not in f.name or stem == "mm" or stem == "lud", f.name
     task = json.loads((ws / "task.json").read_text())
@@ -138,3 +138,24 @@ def test_an_existing_workspace_folder_is_refused_with_a_message(tmp_path, monkey
         build(d, ws, _settings(tmp_path, monkeypatch))
     assert "already exists" in str(e.value)
     assert [f.name for f in ws.iterdir()] == ["mine.txt"]
+
+
+@pytest.mark.parametrize("bench", BENCHES, ids=lambda p: p.name)
+def test_audit_passes_on_every_shipped_bench_built_from_its_own_folder(bench, tmp_path, monkeypatch):
+    """Built from benches/<name> itself, so the audit knows the benchmark words (blur, stencil, systolic, ...)."""
+    ws = build(bench, tmp_path / "ws", _settings(tmp_path, monkeypatch))
+    from hlsmith.agent.workspace import audit
+    assert audit(ws, bench.name) == []
+
+
+def test_audit_finds_a_giveaway_in_any_file_and_the_workspace_is_not_made(tmp_path, monkeypatch):
+    d = tmp_path / "soda_blur"
+    shutil.copytree(next(b for b in BENCHES if b.name == "soda_blur") / "baseline", d)
+    shutil.copy(next(b for b in BENCHES if b.name == "soda_blur") / "task.json", d / "task.json")
+    t = json.loads((d / "task.json").read_text())
+    t["correct_note"] = "the testbench compares the stencil result"          # a giveaway in task.json, which also reaches CLAUDE.md
+    (d / "task.json").write_text(json.dumps(t))
+    with pytest.raises(SystemExit) as e:
+        build(d, tmp_path / "ws", _settings(tmp_path, monkeypatch))
+    assert "give the benchmark or its generator away" in str(e.value) and "CLAUDE.md" in str(e.value)
+    assert not (tmp_path / "ws").exists()

@@ -100,11 +100,20 @@ NEUTRAL_HEADER = "kernel.h"
 NEUTRAL_TOP = "workload"
 _GENERATOR = re.compile(r"soda|autosa", re.I)       # generator names; a user's own kernel may be called anything else
 _SCRUB = [
+    (re.compile(r"/\* SODA benchmark .*?\*/", re.S), "/* Arrays are plain C arrays, row-major. */"),       # the header's note on SODA's index order
+    (re.compile(r"^[ \t]*\* Layout: SODA name[^\n]*\n", re.M), ""),                                   # the same note in the reference
     (re.compile(r"[ \t]*\((?:[\w.-]+/)*[\w-]+\.soda\)"), ""),                              # (tests/src/sobel2d.soda)
     (re.compile(r"\(AutoSA autosa_tests/\w+, ([^)]*)\)"), r"(\1)"),                          # (AutoSA autosa_tests/lu, uniform ...)
-    (re.compile(r"\b(?:SODA|AutoSA) (?:kernel|benchmark) '\w+'"), "stencil kernel"),
+    (re.compile(r"\b(?:SODA|AutoSA) (?:kernel|benchmark) '\w+'"), "the kernel"),
+    (re.compile(r" \(SODA defined\)"), ""),
+    (re.compile(r"\bOutside it SODA output is garbage"), "Outside it the output is garbage"),
+    (re.compile(r"\bundefined in SODA\b"), "undefined"),
+    (re.compile(r",? as SODA does"), ""),
+    (re.compile(r"\bSODA local\b"), "local"),
+    (re.compile(r"/\* SODA: "), "/* "),
     (re.compile(r"\bsobel ([xy])\b"), r"\1 filter"),                                       # "(sobel x)" names the benchmark
-    (re.compile(r"\bSODA\b"), "stencil"),
+    (re.compile(r"\bstencil kernel\b"), "kernel"),
+    (re.compile(r"\bSODA\b"), "the reference"),
     (re.compile(r"\bAutoSA's\b"), "the original's"),
     (re.compile(r"\bAutoSA\b"), "the original"),
 ]
@@ -163,10 +172,34 @@ def neutralize(ws: Path) -> dict:
     task["name"] = "latency task"
     task.pop("provenance", None)                       # where the task came from (bench folder, generator script)
     (ws / "task.json").write_text(json.dumps(task, indent=1) + "\n")
-    left = [f"{f.name}: {m.group(0)}" for f in ws.iterdir() if f.is_file() for m in [_GENERATOR.search(f.read_text(errors="ignore"))] if m]
-    if left:
-        raise SystemExit("the task files still name a generator, so the workspace is not neutral: " + "; ".join(left))
     return task
+
+
+def benchmark_words(bench: str) -> re.Pattern | None:
+    """Words that identify a shipped bench, from its folder name (`soda_blur`, `autosa_mm`): the benchmark itself and what its
+    generator is known for. None for a task folder with another name: only the generator names are checked then."""
+    gen, _, rest = bench.partition("_")
+    if gen not in ("soda", "autosa") or not rest:
+        return None
+    words = [re.sub(r"\d+$", "", rest)] + (["stencil"] if gen == "soda" else ["systolic"])
+    return re.compile("|".join(rf"\b{re.escape(w)}\b" if len(w) <= 3 else re.escape(w) for w in words), re.I)
+
+
+def audit(ws: Path, bench: str = "") -> list[str]:
+    """Every file the agent will see, searched for names that give the benchmark or its generator away (file names too). The skill pack
+    and the tools in bin/ serve every task, so they are searched for generator names only. Returns what was found."""
+    words = benchmark_words(bench)
+    found = []
+    for f in sorted(ws.rglob("*")):
+        if not f.is_file():
+            continue
+        text = f.name + "\n" + f.read_text(errors="ignore")
+        generic = "knowledge" in f.parts or "bin" in f.relative_to(ws).parts[:1]          # the skill pack and the tools serve every task
+        for rx in (_GENERATOR, *([words] if words and not generic else [])):
+            m = rx.search(text)
+            if m:
+                found.append(f"{f.relative_to(ws)}: {m.group(0)!r}")
+    return found
 
 
 def bench_note(ws: Path) -> Path:
@@ -208,6 +241,10 @@ def build(task_dir: Path, ws: Path, s: Settings | None = None, checks: str | Non
     (ws / "CLAUDE.md").write_text(brief)       # read by Claude Code
     (ws / "AGENTS.md").write_text(brief)       # read by the Codex CLI and other agents
     (ws / "env.json").write_text(json.dumps({"hlsmith_repo": str(REPO)}))
+    left = audit(ws, task_dir.name)
+    if left:                                    # a leak must not reach the agent: remove what was made, and say where it is
+        shutil.rmtree(ws)
+        raise SystemExit("the workspace would give the benchmark or its generator away, so it was not made: " + "; ".join(left))
     bench_note(ws).write_text(str(task_dir.resolve()) + "\n")       # next to the workspace, not in it: the agent cannot change it
     # limits: the option, else the HLSMITH_BUDGET_* setting, else what task.json says
     checks = checks if checks is not None else (s.get("HLSMITH_BUDGET_CHECKS") or None)
