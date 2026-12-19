@@ -18,7 +18,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from .agent.workspace import build, neutral_names, rename_text, scrub
+from .agent.workspace import build, neutral_names, neutral_text, rename_text
 from .config import REPO, Settings
 from .runner import get_runner
 
@@ -48,7 +48,7 @@ def changed_task_files(fresh: Path, ws: Path, names: dict | None = None) -> list
         if not g.exists():
             out.append(f"{f.name} (missing)")
         elif g.read_bytes() != f.read_bytes() and not (
-                names and f.suffix in (".cpp", ".h") and scrub(rename_text(g.read_text(errors="replace"), names)) == f.read_text(errors="replace")):
+                names and f.suffix in (".cpp", ".h") and neutral_text(g.read_text(errors="replace"), names) == f.read_text(errors="replace")):
             out.append(f.name)
 
     def _task(p: Path) -> dict:

@@ -123,7 +123,7 @@ def test_the_bench_folder_itself_is_not_changed(tmp_path, monkeypatch):
 
 def test_an_unknown_generator_name_stops_the_build(tmp_path, monkeypatch):
     d = _task_dir(BENCHES[0], tmp_path)
-    (d / "testbench.cpp").write_text((d / "testbench.cpp").read_text() + "\n// from the Soda-like tool\n")
+    (d / "testbench.cpp").write_text((d / "testbench.cpp").read_text() + "\nstatic const char *from_tool = \"Soda\";\n")       # code, not a comment: comments are removed
     with pytest.raises(SystemExit):
         build(d, tmp_path / "ws", _settings(tmp_path, monkeypatch))
 
@@ -159,3 +159,21 @@ def test_audit_finds_a_giveaway_in_any_file_and_the_workspace_is_not_made(tmp_pa
         build(d, tmp_path / "ws", _settings(tmp_path, monkeypatch))
     assert "give the benchmark or its generator away" in str(e.value) and "CLAUDE.md" in str(e.value)
     assert not (tmp_path / "ws").exists()
+
+
+def test_strip_comments_keeps_strings_and_code():
+    from hlsmith.agent.workspace import strip_comments
+    src = '/* head */\n#include <stdio.h>\n// note\nint main() { printf("a//b /* x */"); /* c */ return 0; // d\n}\n'
+    out = strip_comments(src)
+    assert '"a//b /* x */"' in out and "return 0;" in out and "note" not in out and "head" not in out and " d" not in out
+
+
+@pytest.mark.parametrize("bench", BENCHES, ids=lambda p: p.name)
+def test_source_files_in_the_workspace_have_no_comments(bench, tmp_path, monkeypatch):
+    """plain.cpp, kernel.cpp, the header and the testbench carry no comment at all: they say nothing but the code."""
+    from hlsmith.agent.workspace import strip_comments
+    ws = build(bench, tmp_path / "ws", _settings(tmp_path, monkeypatch))
+    for name in ("plain.cpp", "kernel.cpp", "kernel.h", "testbench.cpp"):
+        text = (ws / name).read_text()
+        assert strip_comments(text) == text.lstrip("\n"), name
+    assert (ws / "kernel.cpp").read_text() == (ws / "plain.cpp").read_text()

@@ -142,6 +142,43 @@ def rename_text(text: str, names: dict[str, str]) -> str:
     return text
 
 
+def strip_comments(text: str) -> str:
+    """Remove every `//` and `/* */` comment from C++ source, leaving strings and character literals alone. A line that held only a
+    comment disappears, and runs of blank lines shrink to one."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        c = text[i]
+        if c in "\"'":                                           # a string or character literal: copy it whole
+            j = i + 1
+            while j < n and text[j] != c:
+                j += 2 if text[j] == "\\" else 1
+            out.append(text[i:j + 1])
+            i = j + 1
+        elif text.startswith("//", i):
+            i = text.find("\n", i)
+            i = n if i < 0 else i
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            out.append(" ")
+        else:
+            out.append(c)
+            i += 1
+    lines = [l.rstrip() for l in "".join(out).split("\n")]
+    src = [l for l in text.split("\n")]
+    keep = []
+    for k, l in enumerate(lines):
+        if not l.strip() and k < len(src) and src[k].strip():       # the line held only a comment
+            continue
+        keep.append(l)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(keep)).lstrip("\n")
+
+
+def neutral_text(text: str, names: dict[str, str]) -> str:
+    """What a task source file becomes in the agent's workspace: renamed, generator names scrubbed, no comments."""
+    return strip_comments(scrub(rename_text(text, names)))
+
+
 def scrub(text: str) -> str:
     for rx, rep in _SCRUB:
         text = rx.sub(rep, text)
@@ -164,7 +201,7 @@ def neutralize(ws: Path) -> dict:
     names = neutral_names(task)
     for f in sorted(ws.iterdir()):
         if f.is_file() and f.suffix in (".cpp", ".h", ".hpp", ".c"):
-            f.write_text(scrub(rename_text(f.read_text(), names)))
+            f.write_text(neutral_text(f.read_text(), names))
     header = ws / task["header"]
     if task["header"] in names and header.exists():
         header.rename(ws / names[task["header"]])
