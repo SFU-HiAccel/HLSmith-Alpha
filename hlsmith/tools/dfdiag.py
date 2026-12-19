@@ -108,7 +108,7 @@ def analyse(work: Path, src: Path | None) -> dict:
     srci = parse_src(src or (work / "kernel.cpp"))
     if not mods:
         raise SystemExit(f"no *_csynth.rpt found under {work}")
-    top_name = next((n for n in mods if n == "autosa_mm"), None) or max(mods, key=lambda n: mods[n].get("lat_max") or 0)
+    top_name = next((n for n in mods if n == "workload"), None) or max(mods, key=lambda n: mods[n].get("lat_max") or 0)
     top = mods[top_name]
     total = top.get("lat_max") or 0
     regions = []

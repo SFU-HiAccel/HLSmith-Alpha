@@ -4,7 +4,7 @@
   new-task BENCH WORKDIR [--checks N] [--hours H]
                                create an agent workspace from a bench folder (or any task folder); N = most job submissions,
                                H = session hours ('none' = no limit; default: the task's budget, if it has one)
-  run WORKDIR [--hours H] [--no-verify]
+  run WORKDIR [--hours H] [--no-verify] [--quiet]
                                run the configured agent (HLSMITH_AGENT) on a workspace; stops it after H hours
                                (default: the workspace's budget hours, else 10). When the agent finishes with a report, its design
                                is measured again from the original task files (`verify`), unless --no-verify is given
@@ -46,14 +46,14 @@ def main(argv: list[str]) -> int:
         from .agent.run import run
         import json
         from .agent.workspace import set_budget
-        no_verify = "--no-verify" in rest
-        rest = [a for a in rest if a != "--no-verify"]
+        no_verify, quiet = "--no-verify" in rest, "--quiet" in rest
+        rest = [a for a in rest if a not in ("--no-verify", "--quiet")]
         ws = Path(rest[0]).resolve()
         if "--hours" in rest:
             set_budget(ws, hours=rest[rest.index("--hours") + 1])      # the brief tells the agent the limit that is enforced
         hours = (json.loads((ws / "task.json").read_text()).get("budget") or {}).get("hours") or 10.0
         from .verify import after_run
-        return after_run(ws, run(ws, float(hours)), no_verify)
+        return after_run(ws, run(ws, float(hours), quiet), no_verify, echo=not quiet)
     if cmd == "verify":
         from .verify import main as verify
         return verify(rest)

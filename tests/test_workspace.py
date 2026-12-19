@@ -30,8 +30,9 @@ def test_workspace_for_every_bench(bench, tmp_path, monkeypatch):
     s = _settings(tmp_path, monkeypatch)
     ws = build(_task_dir(bench, tmp_path), tmp_path / "ws", s)
     task = json.loads((ws / "task.json").read_text())
-    seed = bench / "baseline" / (task.get("seed") or task["reference"])
-    assert (ws / "kernel.cpp").read_bytes() == seed.read_bytes()
+    assert (ws / "kernel.cpp").read_bytes() == (ws / (task.get("seed") or task["reference"])).read_bytes()
+    assert task["header"] == "kernel.h" and (ws / "kernel.h").is_file()
+    assert not (ws / "task.json").read_text().count("provenance")
     for name in ("CLAUDE.md", "AGENTS.md"):
         text = (ws / name).read_text()
         assert text.strip()
@@ -69,7 +70,7 @@ def test_build_accepts_bench_folder_layout(tmp_path):
         ws = workspace.build(bench, tmp_path / "ws", Settings.load())
     finally:
         os.environ.pop("HLSMITH_SKILL_PACK", None)
-    assert (ws / "kernel.cpp").read_text() == (bench / "baseline" / "plain.cpp").read_text()
+    assert (ws / "kernel.cpp").read_text() == (ws / "plain.cpp").read_text()
     assert (ws / "task.json").is_file() and (ws / "CLAUDE.md").is_file()
 
 
@@ -94,3 +95,34 @@ def test_brief_asks_the_agent_to_account_for_the_gap_to_the_roofline(tmp_path, m
     ws = workspace.build(REPO / "benches" / "soda_blur", tmp_path / "ws", Settings.load(tmp_path / "none.env"))
     brief = (ws / "CLAUDE.md").read_text()
     assert "find out where the" in brief and "remaining cycles go" in brief and "not at the roofline" in brief
+
+
+NAMES = re.compile(r"soda|autosa|sobel2d|erosion|\bblur\.h|blur_x|\.soda", re.I)
+
+
+@pytest.mark.parametrize("bench", BENCHES, ids=lambda p: p.name)
+def test_workspace_does_not_name_the_benchmark_or_its_generator(bench, tmp_path, monkeypatch):
+    """The agent must not be told which known design to recall: no generator name, no benchmark name in a file name or a comment."""
+    ws = build(_task_dir(bench, tmp_path), tmp_path / "ws", _settings(tmp_path, monkeypatch))
+    stem = bench.name.split("_", 1)[1]
+    for f in ws.rglob("*"):
+        if f.is_file() and "knowledge" not in f.parts:
+            assert not re.search(r"soda|autosa", f.name + f.read_text(errors="ignore"), re.I), f.name
+        if f.is_file():
+            assert stem not in f.name or stem == "mm" or stem == "lud", f.name
+    task = json.loads((ws / "task.json").read_text())
+    assert task["header"] == "kernel.h" and not re.search(r"soda|autosa", task["top"], re.I)
+
+
+def test_the_bench_folder_itself_is_not_changed(tmp_path, monkeypatch):
+    bench = BENCHES[-1]
+    before = {f.name: f.read_bytes() for f in (bench / "baseline").iterdir()}
+    build(_task_dir(bench, tmp_path), tmp_path / "ws", _settings(tmp_path, monkeypatch))
+    assert before == {f.name: f.read_bytes() for f in (bench / "baseline").iterdir()}
+
+
+def test_an_unknown_generator_name_stops_the_build(tmp_path, monkeypatch):
+    d = _task_dir(BENCHES[0], tmp_path)
+    (d / "testbench.cpp").write_text((d / "testbench.cpp").read_text() + "\n// from the Soda-like tool\n")
+    with pytest.raises(SystemExit):
+        build(d, tmp_path / "ws", _settings(tmp_path, monkeypatch))

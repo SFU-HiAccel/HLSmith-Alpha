@@ -91,6 +91,81 @@ def render(task: dict, s: Settings, skills_note: str) -> str:
     return text
 
 
+# --- A neutral workspace -------------------------------------------------------------------------------------------------
+# The task files of a bench keep the names of the benchmark and of the tool that generated its reference designs (a header called
+# `sobel2d.h`, comments about SODA or AutoSA). Those names say which known design to recall, so the workspace the agent sees does
+# not carry them: the header is `kernel.h`, a top function that names its generator becomes `workload`, and the generator names
+# are removed from the comments. The bench folder itself is not changed, so every measured result stays as it was.
+NEUTRAL_HEADER = "kernel.h"
+NEUTRAL_TOP = "workload"
+_GENERATOR = re.compile(r"soda|autosa", re.I)
+_SCRUB = [
+    (re.compile(r"[ \t]*\((?:[\w.-]+/)*[\w-]+\.soda\)"), ""),                              # (tests/src/sobel2d.soda)
+    (re.compile(r"\(AutoSA autosa_tests/\w+, ([^)]*)\)"), r"(\1)"),                          # (AutoSA autosa_tests/lu, uniform ...)
+    (re.compile(r"\b(?:SODA|AutoSA) (?:kernel|benchmark) '\w+'"), "stencil kernel"),
+    (re.compile(r"\bSODA\b"), "stencil"),
+    (re.compile(r"\bAutoSA's\b"), "the original's"),
+    (re.compile(r"\bAutoSA\b"), "the original"),
+]
+
+
+def neutral_names(task: dict) -> dict[str, str]:
+    """What to rename in a bench's task files: the header file, and the top function when its name names the generator."""
+    names = {}
+    if task["header"] != NEUTRAL_HEADER:
+        names[task["header"]] = NEUTRAL_HEADER
+    if _GENERATOR.search(task["top"]):
+        names[task["top"]] = NEUTRAL_TOP
+    return names
+
+
+def rename_text(text: str, names: dict[str, str]) -> str:
+    """Apply `neutral_names` to source text: the file name in includes, the header's guard macro, the top function name."""
+    for old, new in names.items():
+        if old.endswith((".h", ".hpp")):
+            stem = re.sub(r"\W", "_", Path(old).name.upper())
+            text = text.replace(old, new).replace(stem, re.sub(r"\W", "_", new.upper()))
+        else:
+            text = re.sub(rf"\b{re.escape(old)}\b", new, text)
+    return text
+
+
+def scrub(text: str) -> str:
+    for rx, rep in _SCRUB:
+        text = rx.sub(rep, text)
+    return text
+
+
+def _scrub_value(v, names):
+    if isinstance(v, str):
+        return scrub(rename_text(v, names))
+    if isinstance(v, list):
+        return [_scrub_value(x, names) for x in v]
+    if isinstance(v, dict):
+        return {k: _scrub_value(x, names) for k, x in v.items()}
+    return v
+
+
+def neutralize(ws: Path) -> dict:
+    """Make the task files in `ws` neutral (see above); returns the neutral task. Fails if a generator name is left."""
+    task = json.loads((ws / "task.json").read_text())
+    names = neutral_names(task)
+    for f in sorted(ws.iterdir()):
+        if f.is_file() and f.suffix in (".cpp", ".h", ".hpp", ".c"):
+            f.write_text(scrub(rename_text(f.read_text(), names)))
+    header = ws / task["header"]
+    if task["header"] in names and header.exists():
+        header.rename(ws / names[task["header"]])
+    task = _scrub_value(task, names)
+    task["name"] = "latency task"
+    task.pop("provenance", None)                       # where the task came from (bench folder, generator script)
+    (ws / "task.json").write_text(json.dumps(task, indent=1) + "\n")
+    left = [f"{f.name}: {m.group(0)}" for f in ws.iterdir() if f.is_file() for m in [_GENERATOR.search(f.read_text(errors="ignore"))] if m]
+    if left:
+        raise SystemExit("the task files still name a generator, so the workspace is not neutral: " + "; ".join(left))
+    return task
+
+
 def bench_note(ws: Path) -> Path:
     """The file, beside the workspace folder, that names the bench the workspace was made from (`verify` reads it)."""
     return ws.parent / (ws.name + ".bench")
@@ -108,6 +183,7 @@ def build(task_dir: Path, ws: Path, s: Settings | None = None, checks: str | Non
         shutil.copy(task_dir / "task.json", ws / "task.json")
     task = json.loads((ws / "task.json").read_text())
     shutil.copy(ws / (task.get("seed") or task["reference"]), ws / "kernel.cpp")
+    task = neutralize(ws)                                  # no benchmark or generator names in what the agent sees
     (ws / "bin").mkdir()
     for name in ("hls", "dfdiag.py"):                      # copies, not symlinks: agent CLIs may block paths outside the workspace
         src = REPO / "hlsmith" / "tools" / name

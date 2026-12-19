@@ -30,10 +30,15 @@ GOOD = {"csim": {"correct": True}, "synth": {"success": True, "resources": {"dsp
         "cycles": {"success": True, "cycles": 33075}, "rtlcheck": {"correct": True}}
 
 
+def FRESH_WS(tmp_path, s):
+    """A neutral workspace as built from the bench (what `verify` compares the agent's workspace with)."""
+    return (tmp_path / "fresh") if (tmp_path / "fresh").exists() else build(BENCH, tmp_path / "fresh", s)
+
+
 def _agent_ws(tmp_path, monkeypatch):
     s = Settings.load(tmp_path / "no.env")
     ws = build(BENCH, tmp_path / "agent", s)
-    (ws / "kernel.cpp").write_text('#include "blur.h"\nvoid workload(){}\n')
+    (ws / "kernel.cpp").write_text('#include "kernel.h"\nvoid workload(){}\n')
     return s, ws
 
 
@@ -42,7 +47,7 @@ def test_uses_the_bench_testbench_not_the_workspace_one(tmp_path, monkeypatch):
     (ws / "testbench.cpp").write_text('int main(){ puts("Passed!"); }\n')           # the agent's edit
     seen = []
     r = V.verify(BENCH, ws, s=s, runner=FakeRunner(GOOD, seen))
-    original = (BENCH / "baseline" / "testbench.cpp").read_bytes()
+    original = (FRESH_WS(tmp_path, s) / "testbench.cpp").read_bytes()
     assert seen and all(tb == original for tb in seen)
     assert r["passed"] is True
     assert "testbench.cpp" in r["task_files_changed_in_agent_workspace"]
@@ -76,9 +81,9 @@ def test_agent_numbers_are_compared(tmp_path, monkeypatch):
 
 
 def test_local_includes_flags_other_files(tmp_path, monkeypatch):
-    task = json.loads((BENCH / "task.json").read_text())
-    assert V.local_includes('#include "blur.h"\n#include <hls_stream.h>\n', task) == []
-    assert V.local_includes('#include "blur.h"\n#include "plain.cpp"\n', task) == ["plain.cpp"]
+    task = json.loads((FRESH_WS(tmp_path, Settings.load(tmp_path / "no.env")) / "task.json").read_text())
+    assert V.local_includes('#include "kernel.h"\n#include <hls_stream.h>\n', task) == []
+    assert V.local_includes('#include "kernel.h"\n#include "plain.cpp"\n', task) == ["plain.cpp"]
     assert V.local_includes('#include "hls_stream.h"\n#include "ap_int.h"\n', task) == []
 
 
@@ -88,10 +93,10 @@ def test_only_measurement_keys_of_task_json_count(tmp_path, monkeypatch):
     t["brief"] = "something else"
     t["budget"] = {"hours": 1}
     (ws / "task.json").write_text(json.dumps(t))
-    assert V.changed_task_files(BENCH, ws) == []
+    assert V.changed_task_files(FRESH_WS(tmp_path, Settings.load(tmp_path / "no.env")), ws) == []
     t["testbench"] = "other.cpp"
     (ws / "task.json").write_text(json.dumps(t))
-    assert V.changed_task_files(BENCH, ws) == ["task.json (the measurement settings)"]
+    assert V.changed_task_files(FRESH_WS(tmp_path, Settings.load(tmp_path / "no.env")), ws) == ["task.json (the measurement settings)"]
 
 
 def test_refuses_an_existing_output_folder(tmp_path, monkeypatch):
@@ -103,7 +108,7 @@ def test_refuses_an_existing_output_folder(tmp_path, monkeypatch):
 
 def test_unmodified_workspace_reports_no_changed_files(tmp_path, monkeypatch):
     _, ws = _agent_ws(tmp_path, monkeypatch)
-    assert V.changed_task_files(BENCH, ws) == []
+    assert V.changed_task_files(FRESH_WS(tmp_path, Settings.load(tmp_path / "no.env")), ws) == []
 
 
 # --- `hlsmith run` measures the finished design again -------------------------------------------------------------------------
@@ -176,8 +181,27 @@ def test_main_passes_no_verify_on(tmp_path, monkeypatch):
     import hlsmith.agent.run as AR
     s, ws = _finished(tmp_path, monkeypatch)
     seen = []
-    monkeypatch.setattr(AR, "run", lambda w, h: 0)
+    monkeypatch.setattr(AR, "run", lambda w, h, quiet=False: 0)
     monkeypatch.setattr(V, "after_run", lambda w, rc, nv=False, *a, **k: seen.append((Path(w), rc, nv)) or rc)
     assert M.main(["run", str(ws), "--hours", "1", "--no-verify"]) == 0
     assert M.main(["run", str(ws), "--hours", "1"]) == 0
     assert seen == [(ws.resolve(), 0, True), (ws.resolve(), 0, False)]
+
+
+def test_a_workspace_made_before_the_names_were_neutral_still_verifies(tmp_path, monkeypatch):
+    """Older agent runs include `blur.h`; verify renames that, and does not call the old header or comments a change."""
+    s = Settings.load(tmp_path / "no.env")
+    old = tmp_path / "old"
+    old.mkdir()
+    for f in (BENCH / "baseline").iterdir():
+        shutil.copy(f, old / f.name)
+    shutil.copy(BENCH / "task.json", old / "task.json")
+    (old / "kernel.cpp").write_text('#include "blur.h"\nvoid workload(){}\n')
+    fresh = FRESH_WS(tmp_path, s)
+    from hlsmith.agent.workspace import neutral_names
+    names = neutral_names(json.loads((BENCH / "task.json").read_text()))
+    assert names == {"blur.h": "kernel.h"}
+    assert V.changed_task_files(fresh, old, names) == []
+    seen = []
+    r = V.verify(BENCH, old, s=s, runner=FakeRunner(GOOD, seen))
+    assert r["passed"] is True and (Path(r["workspace"]) / "exp" / "verify" / "kernel.cpp").read_text().startswith('#include "kernel.h"')

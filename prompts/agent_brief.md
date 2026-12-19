@@ -1,4 +1,4 @@
-# Task: {{name}}
+# Latency optimization task
 
 {{brief}}
 

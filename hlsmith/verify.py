@@ -18,7 +18,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from .agent.workspace import build
+from .agent.workspace import build, neutral_names, rename_text, scrub
 from .config import REPO, Settings
 from .runner import get_runner
 
@@ -32,18 +32,23 @@ def _task_files(bench: Path) -> Path:
     return bench / "baseline" if (bench / "baseline").is_dir() else bench
 
 
-def changed_task_files(bench: Path, ws: Path) -> list[str]:
-    """Task files of the bench (testbench, header, reference, `task.json`) and `bin/hls` that differ in the agent's workspace.
-    Of `task.json` only the keys in MEASURED_KEYS are compared (the brief, the notes and the budget do not change a measurement)."""
-    src = _task_files(bench)
+def changed_task_files(fresh: Path, ws: Path, names: dict | None = None) -> list[str]:
+    """Task files of a fresh workspace (testbench, header, reference, `task.json`) and `bin/hls` that differ in the agent's workspace.
+    `fresh` is a workspace just built from the bench; `names` (workspace.neutral_names of the bench) lets a workspace made before the
+    files were made neutral be compared too. Of `task.json` only the keys in MEASURED_KEYS are compared (the brief,
+    the notes and the budget do not change a measurement)."""
+    src = fresh
+    skip = {"kernel.cpp", "CLAUDE.md", "AGENTS.md", "task.json", "env.json"}
     out = []
     for f in sorted(src.iterdir()):
-        if not f.is_file() or f.name == "kernel.cpp":
+        if not f.is_file() or f.name in skip:
             continue
-        g = ws / f.name
+        old_name = next((o for o, n in (names or {}).items() if n == f.name), f.name)
+        g = ws / f.name if (ws / f.name).exists() else ws / old_name
         if not g.exists():
             out.append(f"{f.name} (missing)")
-        elif g.read_bytes() != f.read_bytes():
+        elif g.read_bytes() != f.read_bytes() and not (
+                names and f.suffix in (".cpp", ".h") and scrub(rename_text(g.read_text(errors="replace"), names)) == f.read_text(errors="replace")):
             out.append(f.name)
 
     def _task(p: Path) -> dict:
@@ -51,9 +56,9 @@ def changed_task_files(bench: Path, ws: Path) -> list[str]:
             t = json.loads(p.read_text())
         except (OSError, ValueError):
             return {"unreadable": True}
-        return {k: t.get(k) for k in MEASURED_KEYS}
+        return {k: (names or {}).get(v, v) if isinstance(v, str) else v for k in MEASURED_KEYS for v in [t.get(k)]}
 
-    if _task(bench / "task.json") != _task(ws / "task.json"):
+    if _task(fresh / "task.json") != _task(ws / "task.json"):
         out.append("task.json (the measurement settings)")
     tool = REPO / "hlsmith" / "tools" / "hls"
     if (ws / "bin" / "hls").exists() and tool.exists() and (ws / "bin" / "hls").read_bytes() != tool.read_bytes():
@@ -102,7 +107,7 @@ def _passed(mode: str, summ: dict) -> bool:
 
 
 def verify(bench: Path, ws: Path, tag: str | None = None, out: Path | None = None, modes=MODES,
-           s: Settings | None = None, runner=None) -> dict:
+           s: Settings | None = None, runner=None, echo=None) -> dict:
     s = s or Settings.load()
     bench, ws = Path(bench).resolve(), Path(ws).resolve()
     kernel_path = ws / "exp" / tag / "kernel.cpp" if tag else ws / "kernel.cpp"
@@ -111,7 +116,8 @@ def verify(bench: Path, ws: Path, tag: str | None = None, out: Path | None = Non
     out = Path(out).resolve() if out else ws.parent / (ws.name + "_verify")
     if out.exists():
         raise SystemExit(f"{out} exists; give another --out, or remove it")
-    kernel = kernel_path.read_bytes()
+    names = neutral_names(json.loads((bench / "task.json").read_text()))
+    kernel = rename_text(kernel_path.read_text(errors="surrogateescape"), names).encode(errors="surrogateescape")   # a kernel written with the old file names
     build(bench, out, s, checks="none", hours="none")           # the task files come from the bench, not from the agent's workspace
     task = json.loads((out / "task.json").read_text())
     exp = out / "exp" / "verify"
@@ -122,12 +128,19 @@ def verify(bench: Path, ws: Path, tag: str | None = None, out: Path | None = Non
     for mode in modes:
         if mode in ("cycles", "rtlcheck") and not _passed("synth", results.get("synth", {})):
             results[mode] = {"skipped": "synthesis did not succeed"}
+            if echo:
+                echo(f"verify {mode}", "skipped: synthesis did not succeed")
             continue
+        if echo:
+            echo(f"verify {mode}", "running")
         jid = runner.submit(exp, mode)
         st = "RUNNING"
         while st in ("RUNNING", "PENDING"):
             st = runner.wait(jid, exp, 540)
         results[mode] = _read(exp / f"{mode}_summary.json") or {"failed": f"no result (job {st})"}
+        if echo:
+            from .agent.progress import describe
+            echo(f"verify {mode}", describe(mode, results[mode]))
     steps = {m: _passed(m, results.get(m, {})) for m in modes}
     verified = {"cycles": results.get("cycles", {}).get("cycles"), "dsp": (results.get("synth", {}).get("resources") or {}).get("dsp")}
     claimed = _claimed(ws, kernel, tag)
@@ -135,7 +148,7 @@ def verify(bench: Path, ws: Path, tag: str | None = None, out: Path | None = Non
                    if claimed.get(k) is not None and verified[k] is not None and claimed[k] != verified[k]]
     report = {"passed": all(steps.values()), "steps": steps, "kernel": str(kernel_path), "workspace": str(out),
               "verified": verified, "agent_claimed": claimed, "differences_from_agent_run": differences,
-              "task_files_changed_in_agent_workspace": changed_task_files(bench, ws),
+              "task_files_changed_in_agent_workspace": changed_task_files(out, ws, names),
               "local_includes": local_includes(kernel.decode(errors="replace"), task)}
     (out / "verify_report.json").write_text(json.dumps(report, indent=1) + "\n")
     (out / "verify_report.txt").write_text(_text(report))
@@ -166,7 +179,7 @@ def free_out(ws: Path) -> Path:
     return out
 
 
-def after_run(ws: Path, rc: int, no_verify: bool = False, s: Settings | None = None, verify_fn=None) -> int:
+def after_run(ws: Path, rc: int, no_verify: bool = False, s: Settings | None = None, verify_fn=None, echo: bool = False) -> int:
     """What `hlsmith run` does when the agent has stopped: if it finished with a report, measure its design again from the
     bench's own files. Returns the exit code of the run: that of the agent, or 1 if the design did not verify."""
     ws = Path(ws).resolve()
@@ -180,7 +193,9 @@ def after_run(ws: Path, rc: int, no_verify: bool = False, s: Settings | None = N
         return rc
     out = free_out(ws)
     print(f"verifying {ws / 'kernel.cpp'} against the original task files, in {out} ...", flush=True)
-    report = (verify_fn or verify)(Path(note.read_text().strip()), ws, out=out, s=s)
+    from .agent.progress import Progress
+    say = Progress(ws).line if echo else None
+    report = (verify_fn or (lambda b, w, **kw: verify(b, w, echo=say, **kw)))(Path(note.read_text().strip()), ws, out=out, s=s)
     print(_text(report), end="")
     return 0 if report["passed"] else 1
 

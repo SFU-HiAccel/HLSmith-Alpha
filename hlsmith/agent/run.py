@@ -59,7 +59,7 @@ def codex_cli(ws: Path, hours: float, s: Settings) -> list[str]:
     return cmd
 
 
-def run(ws: Path, hours: float = 10.0) -> int:
+def _run(ws: Path, hours: float) -> int:
     s = Settings.load()
     agent = s.get("HLSMITH_AGENT")
     if agent == "api":
@@ -81,6 +81,25 @@ def run(ws: Path, hours: float = 10.0) -> int:
     return 2
 
 
+def run(ws: Path, hours: float = 10.0, quiet: bool = False) -> int:
+    """Run the configured agent on a workspace. Unless `quiet`, print what it is doing (see progress.py)."""
+    from .progress import Progress
+    pr = None if quiet else Progress(ws).start()
+    if pr:
+        pr.line("start", f"{Settings.load().get('HLSMITH_AGENT')}, up to {hours:g} h; kernel.cpp is the design, REPORT.md ends the run")
+    rc = 2
+    try:
+        rc = _run(ws, hours)
+    finally:
+        if pr:
+            pr.stop()
+    if pr:
+        done = (ws / "REPORT.md").exists()
+        pr.line("done", "the agent finished and wrote REPORT.md" if rc == 0 and done else
+                f"the agent stopped without a report (exit code {rc}{', time limit' if rc in (2, 124) else ''})")
+    return rc
+
+
 def _continue_cmd(agent: str, s: Settings) -> list[str]:
     if agent == "claude-cli":
         cmd = claude_cli(Path("."), 0, s)
@@ -96,4 +115,4 @@ def _continue_cmd(agent: str, s: Settings) -> list[str]:
 if __name__ == "__main__":
     args = sys.argv[1:]
     hours = float(args[args.index("--hours") + 1]) if "--hours" in args else 10.0
-    sys.exit(run(Path(args[0]).resolve(), hours))
+    sys.exit(run(Path(args[0]).resolve(), hours, quiet="--quiet" in args))

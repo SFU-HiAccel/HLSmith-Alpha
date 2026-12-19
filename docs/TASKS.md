@@ -66,3 +66,7 @@ What the derivation assumes (all of it is printed in `roofline.derivation`):
 ## When no roofline is given
 
 The brief then says "no roofline is stated for this task". The agent can still measure the baseline with `bin/hls`, but it has no stated target to push toward, so results can be weaker than with a good roofline.
+
+## What the agent sees
+
+The workspace does not name the benchmark or the tool that generated its reference designs. `new-task` renames the task's header to `kernel.h`, calls a top function that carries a generator name `workload`, titles the brief "Latency optimization task", and removes generator names from the comments of the reference and the testbench. It stops with an error if a generator name is still left. The bench folder is not changed. `verify` accepts kernels written with the old header and function names.
