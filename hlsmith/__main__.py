@@ -13,8 +13,36 @@
   bench-list                   list the shipped benches
   init-task TASK_DIR [--write] derive the rooflines (memory, compute) of a task and store them in its task.json
 """
+from __future__ import annotations
+
 import sys
 from pathlib import Path
+
+
+def _options(rest: list[str], valued: tuple[str, ...], flags: tuple[str, ...] = ()) -> tuple[list[str], dict[str, str]] | None:
+    """Split `rest` into positional arguments and options. `--hours 23` and `--hours=23` are the same; an option that is not
+    known is an error (printed here, None returned), so a typo can never be ignored silently."""
+    pos, opts, i = [], {}, 0
+    while i < len(rest):
+        a = rest[i]
+        name, eq, val = a.partition("=")
+        if name in valued:
+            if not eq:
+                i += 1
+                val = rest[i] if i < len(rest) else ""
+            if val == "":
+                print(f"option {name} needs a value, e.g. {name} 10", file=sys.stderr)
+                return None
+            opts[name[2:]] = val
+        elif a in flags:
+            opts[a[2:]] = "1"
+        elif a.startswith("--"):
+            print(f"unknown option {a}. Known options: {', '.join(valued + flags)}", file=sys.stderr)
+            return None
+        else:
+            pos.append(a)
+        i += 1
+    return pos, opts
 
 
 def main(argv: list[str]) -> int:
@@ -26,31 +54,35 @@ def main(argv: list[str]) -> int:
         from .doctor import main as doctor
         return doctor(rest)
     if cmd == "new-task":
-        opts = {}
-        for flag in ("--checks", "--hours"):
-            if flag in rest:
-                i = rest.index(flag)
-                opts[flag[2:]] = rest[i + 1] if i + 1 < len(rest) else ""
-                del rest[i:i + 2]
+        parsed = _options(rest, ("--checks", "--hours"))
+        if parsed is None:
+            return 2
+        rest, opts = parsed
         if len(rest) != 2:
             print("usage: python -m hlsmith new-task BENCH WORKDIR [--checks N] [--hours H]   (BENCH: a name from bench-list or a folder)")
             return 2
-        from .agent.workspace import build
-        from .config import REPO
-        bench = Path(rest[0])
-        if not bench.is_dir() and (REPO / "benches" / rest[0]).is_dir():
-            bench = REPO / "benches" / rest[0]
-        print(build(bench.resolve(), Path(rest[1]).resolve(), **opts))
+        from .agent.workspace import build, resolve_bench
+        print(build(resolve_bench(rest[0]), Path(rest[1]).resolve(), **opts))
         return 0
     if cmd == "run":
         from .agent.run import run
         import json
         from .agent.workspace import set_budget
-        no_verify, quiet = "--no-verify" in rest, "--quiet" in rest
-        rest = [a for a in rest if a not in ("--no-verify", "--quiet")]
+        parsed = _options(rest, ("--hours",), ("--no-verify", "--quiet"))
+        if parsed is None:
+            return 2
+        rest, opts = parsed
+        no_verify, quiet = "no-verify" in opts, "quiet" in opts
+        if len(rest) != 1:
+            print("usage: python -m hlsmith run WORKDIR [--hours H] [--no-verify] [--quiet]", file=sys.stderr)
+            return 2
         ws = Path(rest[0]).resolve()
-        if "--hours" in rest:
-            set_budget(ws, hours=rest[rest.index("--hours") + 1])      # the brief tells the agent the limit that is enforced
+        if not (ws / "task.json").is_file():
+            print(f"no workspace at {ws}: it has no task.json. Make one first with `python -m hlsmith new-task BENCH {rest[0]}` "
+                  "(`python -m hlsmith bench-list` lists the benches).", file=sys.stderr)
+            return 2
+        if "hours" in opts:
+            set_budget(ws, hours=opts["hours"])      # the brief tells the agent the limit that is enforced
         hours = (json.loads((ws / "task.json").read_text()).get("budget") or {}).get("hours") or 10.0
         from .verify import after_run
         return after_run(ws, run(ws, float(hours), quiet), no_verify, echo=not quiet)

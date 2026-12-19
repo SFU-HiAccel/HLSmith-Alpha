@@ -177,3 +177,28 @@ def test_source_files_in_the_workspace_have_no_comments(bench, tmp_path, monkeyp
         text = (ws / name).read_text()
         assert strip_comments(text) == text.lstrip("\n"), name
     assert (ws / "kernel.cpp").read_text() == (ws / "plain.cpp").read_text()
+
+
+def test_unknown_bench_names_the_shipped_ones(tmp_path):
+    from hlsmith.agent.workspace import resolve_bench
+    with pytest.raises(SystemExit) as e:
+        resolve_bench("autosa_mm/mm")
+    msg = str(e.value)
+    assert "no such bench: 'autosa_mm/mm'" in msg and "soda_blur" in msg and "Did you mean 'autosa_mm'?" in msg
+    with pytest.raises(SystemExit) as e:
+        resolve_bench("zzz_nothing")
+    assert "Did you mean" not in str(e.value)
+    (tmp_path / "empty").mkdir()
+    with pytest.raises(SystemExit) as e:
+        resolve_bench(str(tmp_path / "empty"))
+    assert "no task.json" in str(e.value)
+    assert resolve_bench("soda_blur").name == "soda_blur"
+
+
+def test_options_accept_equals_and_reject_unknown(capsys):
+    from hlsmith.__main__ import _options
+    assert _options(["w", "--hours=23"], ("--hours",)) == (["w"], {"hours": "23"})
+    assert _options(["--hours", "23", "w", "--quiet"], ("--hours",), ("--quiet",)) == (["w"], {"hours": "23", "quiet": "1"})
+    assert _options(["w", "--hour", "23"], ("--hours",)) is None
+    assert "unknown option --hour" in capsys.readouterr().err
+    assert _options(["w", "--hours"], ("--hours",)) is None

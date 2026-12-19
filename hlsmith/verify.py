@@ -18,7 +18,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from .agent.workspace import build, neutral_names, neutral_text, rename_text
+from .agent.workspace import build, neutral_names, neutral_text, rename_text, resolve_bench
 from .config import REPO, Settings
 from .runner import get_runner
 
@@ -207,9 +207,7 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 0 if argv and argv[0] in ("-h", "--help") else 2
     opt = lambda f, d=None: argv[argv.index(f) + 1] if f in argv and argv.index(f) + 1 < len(argv) else d
-    bench = Path(argv[0])
-    if not bench.is_dir() and (REPO / "benches" / argv[0]).is_dir():
-        bench = REPO / "benches" / argv[0]
+    bench = resolve_bench(argv[0])
     modes = tuple(m for m in (opt("--modes", ",".join(MODES))).split(",") if m)
     bad = [m for m in modes if m not in MODES]
     if bad:

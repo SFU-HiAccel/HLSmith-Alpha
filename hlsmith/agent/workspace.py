@@ -239,6 +239,26 @@ def audit(ws: Path, bench: str = "") -> list[str]:
     return found
 
 
+def resolve_bench(arg: str) -> Path:
+    """The folder a BENCH argument names: a shipped bench (`soda_blur`) or a task folder given by its path. Exits with a clear
+    message when there is no such bench, listing the shipped ones."""
+    import difflib
+    shipped = sorted(p.name for p in (REPO / "benches").iterdir() if p.is_dir())
+    p = Path(arg)
+    if p.is_dir():
+        d = p
+    elif (REPO / "benches" / arg).is_dir():
+        d = REPO / "benches" / arg
+    else:
+        near = difflib.get_close_matches(arg.strip("/").split("/")[0], shipped, n=1, cutoff=0.5)
+        raise SystemExit(f"no such bench: '{arg}'. The shipped benches are: {', '.join(shipped)}."
+                         + (f" Did you mean '{near[0]}'?" if near else "")
+                         + " To use your own task, give the path of its folder (it needs a task.json).")
+    if not (d / "task.json").is_file():
+        raise SystemExit(f"'{arg}' is a folder, but it has no task.json, so it is not a bench or a task. The shipped benches are: {', '.join(shipped)}.")
+    return d.resolve()
+
+
 def bench_note(ws: Path) -> Path:
     """The file, beside the workspace folder, that names the bench the workspace was made from (`verify` reads it)."""
     return ws.parent / (ws.name + ".bench")

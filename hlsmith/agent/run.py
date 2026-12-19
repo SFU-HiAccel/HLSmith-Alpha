@@ -113,6 +113,4 @@ def _continue_cmd(agent: str, s: Settings) -> list[str]:
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    hours = float(args[args.index("--hours") + 1]) if "--hours" in args else 10.0
-    sys.exit(run(Path(args[0]).resolve(), hours, quiet="--quiet" in args))
+    sys.exit(__import__("hlsmith.__main__", fromlist=["main"]).main(["run", "--no-verify", *sys.argv[1:]]))
