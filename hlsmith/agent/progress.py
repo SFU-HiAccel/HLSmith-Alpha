@@ -1,7 +1,7 @@
 """What the agent is doing, one line per event, in the terminal of `hlsmith run`.
 
 A plain thread (no model involved) reads two things in the workspace and prints what is new:
-  * `transcript.jsonl`, the agent's own log: which file it writes, which `bin/hls` command it runs, what it says;
+  * `transcript.jsonl`, the agent's own log: which file it writes and which `bin/hls` command it runs (its own comments are not shown);
   * `exp/<tag>/`, where every job leaves `<mode>.job` when it starts and `<mode>_summary.json` when it ends.
 Every line has a time and a tag: `[agent]`, `[csim a2]`, `[synth a2]`, `[cycles a2]`, `[rtlcheck a2]`, `[diagnosis]`, `[done]`.
 Nothing here changes the run: it only reads files, and a file it cannot parse yet is tried again on the next poll.
@@ -133,9 +133,7 @@ class Progress:
         kind = e.get("type")
         if kind == "assistant":
             for c in (e.get("message") or {}).get("content") or []:
-                if c.get("type") == "text" and c.get("text", "").strip():
-                    self.line("agent", c["text"].strip().splitlines()[0][:150])
-                elif c.get("type") == "tool_use":
+                if c.get("type") == "tool_use":                   # the agent's own comments are not shown: they stay in transcript.jsonl
                     self.tools += 1
                     name, inp = c.get("name"), c.get("input") or {}
                     if name in ("Write", "Edit"):

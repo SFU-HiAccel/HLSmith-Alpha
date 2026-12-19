@@ -32,10 +32,11 @@ def test_prints_edits_commands_and_job_results(tmp_path):
     (ws / "exp" / "a1" / "rtlcheck_summary.json").write_text(json.dumps({"correct": False, "mismatches": 5, "first_mismatch": "word 3"}))
     pr.poll()
     text = out.getvalue()
-    for want in ("[agent] writing kernel.cpp", "[csim a1] starting C-Simulation", "[diagnosis] diagnosis", "[agent] csim passes.",
+    for want in ("[agent] writing kernel.cpp", "[csim a1] starting C-Simulation", "[diagnosis] diagnosis",
                  "[csim a1] running C-Simulation (Vitis HLS)", "[csim a1] PASS (Passed!)", "DSP 64", "33,043 cycles (lightningsim)",
                  "[rtlcheck a1] FAIL: 5 mismatches, first: word 3"):
         assert want in text, want
+    assert "csim passes" not in text and "more" not in text                    # the agent's own comments are not printed
     assert "ls" not in [l.split("] ", 1)[1] for l in text.splitlines()]
     before = out.getvalue()
     pr.poll()

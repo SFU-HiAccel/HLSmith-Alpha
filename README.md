@@ -55,7 +55,7 @@ python -m hlsmith run work/blur --hours 3          # run the agent (HLSMITH_AGEN
 python -m hlsmith init-task my_task --write        # a new kernel: derive its rooflines into task.json (see docs/TASKS.md)
 ```
 
-While it runs, the terminal shows one line per event with a tag: `[agent]` (what it writes and runs), `[csim a2]`, `[synth a2]` (resources, csynth estimate), `[cycles a2]`, `[rtlcheck a2]`, `[diagnosis]`, `[verify ...]` and `[done]`.
+While it runs, the terminal shows one line per event with a tag: `[agent]` (the file it writes, the step it starts or waits for, and when it stops; its own comments stay in `transcript.jsonl`), `[csim a2]`, `[synth a2]` (resources, csynth estimate), `[cycles a2]`, `[rtlcheck a2]`, `[diagnosis]`, `[verify ...]` and `[done]`.
 
 The agent edits `work/blur/kernel.cpp` and measures it with `bin/hls submit csim|synth|cycles|rtlcheck`. When it stops it leaves its best kernel in `kernel.cpp` and a `REPORT.md`. When the agent finishes with a report, `run` measures its design again from the original task files (csim, synthesis, cycles and the Verilator check, in a new folder `work/blur_verify` built from the bench) and says whether it verified; it also lists any task file the agent changed and any difference from the agent's own numbers. Report the numbers of that run. The number of job submissions and the session time can be limited per run: `new-task --checks N --hours H` (see `docs/TASKS.md`).
 
