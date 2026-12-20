@@ -38,11 +38,16 @@
    "cycles_kind": "cosim",
    "cycles_lightningsim": 37703,
    "dsp": 0,
-   "lut": 35201,
-   "ff": 41375,
-   "bram18k": 328,
-   "source": "LightningSim v0.2.6 with the HLSmith patches (cycles); resources from Vitis HLS 2023.2 csynth on U280, part xcu280-fsvh2892-2L-e",
-   "golden_check_cosim": "passed (SODA host, INFO: PASS!)"
+   "lut": 13249,
+   "ff": 19780,
+   "bram18k": 223,
+   "source": "LightningSim v0.2.6 with the HLSmith patches (cycles); resources: Vivado RTL synthesis, Vivado 2023.2 on U280, part xcu280-fsvh2892-2L-e (csynth_resources: the Vitis HLS estimate)",
+   "golden_check_cosim": "passed (SODA host, INFO: PASS!)",
+   "csynth_resources": {
+    "lut": 35201,
+    "ff": 41375,
+    "bram18k": 328
+   }
   },
   "main": "cluster_full"
  },

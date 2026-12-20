@@ -1,6 +1,7 @@
 # HLSmith-Alpha
 
 HLSmith-Alpha is the alpha release of HLSmith, an agentic framework for optimizing Vitis HLS designs. 
+
 - It takes plain, synthesizable C/C++ code as input and generates optimized HLS designs that achieve performance comparable to that of reference designs produced by expert-developed tools such as AutoSA and SODA. 
 - It builds on the HLSmith skill pack introduced in our paper, which contains 137 optimization recipes, and works with Claude Code, the Codex CLI, or other models accessible via an API key. 
 - It iteratively refines designs through a feedback loop in which each candidate design is verified, synthesized, and simulated, with the resulting measurements guiding the next iteration. 
@@ -10,40 +11,26 @@ HLSmith-Alpha is the alpha release of HLSmith, an agentic framework for optimizi
 
 ![HLSmith-Alpha architecture: the Agent CLI, its inputs and outputs, the HLSmith boundary with the skills and the bin/hls tool, its four functions with their reports, and the report analysis that feeds findings back to the agent](docs/images/flow_reports.svg)
 
-## The problem we address: co-simulation is too slow
+## How the agent works
 
-An agent that tunes a design from measurements needs a cycle count and a correctness verdict after every edit. Vitis C/RTL co-simulation gives both, but on a large design it takes days, and a few designs cannot be co-simulated within a reasonable time. HLSmith-Alpha replaces co-simulation by two cheaper tools and keeps co-simulation as the reference:
+HLSmith-Alpha gives a coding agent a kernel, a tool to measure it, and a set of HLS optimization skills.
 
-- **LightningSim** gives the cycle count. It replays the C simulation's trace on a model of the generated schedule, including the AXI memory latency (we ship patches for Vitis 2023.2 and a stall report).
-- **Verilator** runs the generated RTL against the testbench and compares the final memory with the C result. It checks function only; it gives no cycles.
+- It builds a workspace that holds the baseline kernel, its testbench, a brief with the goal and the lower bounds on cycles, the skill pack, and the `bin/hls` tool.
+- It lets the agent decide what to read, what to change, and what to measure next. There is no fixed sequence of transformations.
+- It measures each candidate design with C simulation, RTL synthesis, a cycle count and an RTL functional check.
+- It reports to the agent where the cycles go: the module timeline, loops that miss II = 1, and FIFO stalls (`docs/EXPLAIN.md`).
+- It ends when the agent writes `REPORT.md`, and it then measures the final kernel again from the original task files.
 
-Measured on a matrix multiply (U280, Vitis 2023.2, clock 3.33 ns), time on one machine:
+## Skills
 
-![Time to check a matrix multiply: real co-simulation 5 days 19 hours, Verilator RTL check 4 min 18 s, LightningSim 66 s, on a log scale](docs/images/cosim_time.svg)
+The HLSmith skill pack (`skills/hlsmith_skills.json`) captures how HLS experts diagnose and fix designs.
 
-Real co-simulation covers two designs (AutoSA, 1.12 million cycles; an agent kernel, 0.80 million cycles). LightningSim and Verilator ran on an agent kernel of 849,467 cycles.
+- It contains 137 skills. Each one describes a problem, a strategy to fix it, and when the strategy does not apply.
+- It covers, among others, loops that miss II = 1, memory bandwidth, memory port conflicts and dataflow.
+- It includes 47 rules on what to avoid.
+- It is given to the agent as a file in the workspace; the agent chooses which skills to use.
 
-How accurate LightningSim is: on the optimized designs we compared it ends 50 to 120 cycles below real co-simulation: under 0.02% for the matrix multiplies, about 0.2% for the stencils and 2 to 6% for the small LU designs of 1,500 to 3,000 cycles. 
-
-## An extra: FIFO depths while the code is generated
-
-LightningSim replays the same trace with every FIFO unbounded and reports, for each stream, its depth, the highest occupancy seen and the depth that would remove the stalls, together with the cycles the finite depths cost. It takes seconds, so a code generator can size its FIFOs from a measured run instead of a fixed default or a trial and error.
-
-- **Defaults are guesses.** AutoSA gives every stream depth 2 and SODA gives its streams 3, 5 or 7. Raising the SODA streams to at least 32 and tuning the write port takes blur from 44,028 to 33,129 real co-simulation cycles (`benches/soda_blur`).
-- **Depth often does not matter.** On the AutoSA matrix multiply the unbounded run shows the finite depths cost under 0.05% of the cycles, so the small default is right and nothing is gained by deeper FIFOs.
-- **Where to read it.** `bin/hls explain NAME` lists the streams with their depth and the depth they need (`docs/EXPLAIN.md`); the numbers are in `cycles_summary.json` under `stalls`.
-
-This repository only measures; feeding the depths back into AutoSA or SODA is future work.
-
-## What is measured, and how
-
-| Question                             | Main way                                                                                                | Second option                            |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| Resources (LUT, FF, DSP, BRAM, URAM) | Vivado RTL synthesis (`HLSMITH_SYNTH_BACKEND=vivado`)                                                   | Vitis HLS `csynth` estimate (`csynth`)   |
-| Cosimulation cycles                  | LightningSim, a fast estimator of the co-simulation cycle count (`HLSMITH_CYCLES_BACKEND=lightningsim`) | Real Vitis C/RTL co-simulation (`cosim`) |
-| Is the RTL functionally right?       | Verilator (`HLSMITH_RTL_CHECK=verilator`; `hls submit rtlcheck`, see `hlsmith/rtlcheck/README.md`)      | Real Vitis C/RTL co-simulation (`cosim`) |
-
-Why LightningSim and Verilator is explained above. Co-simulation stays available as the second option for both. If a main tool is missing, HLSmith stops with a message; it switches to the second option only with `HLSMITH_ALLOW_FALLBACK=1`.
+A custom pack is selected with `HLSMITH_SKILL_PACK=/path/to/pack.json` (same format; see `skills/README.md`). `HLSMITH_SKILL_PACK=none` runs without skills.
 
 ## Quick start
 
@@ -59,11 +46,23 @@ python -m hlsmith run work/blur --hours 3          # run the agent (HLSMITH_AGEN
 python -m hlsmith init-task my_task --write        # a new kernel: derive its rooflines into task.json (see docs/TASKS.md)
 ```
 
-While it runs, the terminal shows one line per event with a tag: `[agent]` (the file it writes, the step it starts or waits for, and when it stops; its own comments stay in `transcript.jsonl`), `[csim a2]`, `[synth a2]` (resources, csynth estimate), `[cycles a2]`, `[rtlcheck a2]`, `[diagnosis]`, `[verify ...]` and `[done]`.
+During a run:
 
-The agent edits `work/blur/kernel.cpp` and measures it with `bin/hls submit csim|synth|cycles|rtlcheck`. When it stops it leaves its best kernel in `kernel.cpp` and a `REPORT.md`. When the agent finishes with a report, `run` measures its design again from the original task files (csim, synthesis, cycles and the Verilator check, in a new folder `work/blur_verify` built from the bench) and says whether it verified; it also lists any task file the agent changed and any difference from the agent's own numbers. Report the numbers of that run. The number of job submissions and the session time can be limited per run: `new-task --checks N --hours H` (see `docs/TASKS.md`).
+- The agent edits `work/blur/kernel.cpp` and measures it with `bin/hls submit csim|synth|cycles|rtlcheck`.
+- It leaves its best kernel in `kernel.cpp`, with a `REPORT.md`.
+- The terminal shows one line per event, tagged `[agent]`, `[csim a2]`, `[synth a2]`, `[cycles a2]`, `[rtlcheck a2]`, `[diagnosis]`, `[verify ...]` or `[done]`.
 
-The local machine is the default (`HLSMITH_RUNNER=local`). A cluster is optional: `HLSMITH_RUNNER=slurm` plus `HLSMITH_SLURM_*` (see `.env.example`) submits each job with `sbatch`. No cluster access is needed otherwise. More in [docs/INSTALL.md](docs/INSTALL.md); known limits in [docs/LIMITS.md](docs/LIMITS.md).
+After a run:
+
+- `run` measures the final design again from the original task files, in a new folder (`work/blur_verify`).
+- It says whether the design verified, and lists any changed task file and any difference from the agent's numbers.
+- Report the numbers of this second measurement.
+
+Options:
+
+- `new-task --checks N --hours H` limits the job submissions and the session time (`docs/TASKS.md`).
+- Jobs run on the local machine by default. `HLSMITH_RUNNER=slurm` with `HLSMITH_SLURM_*` submits them to a cluster (`.env.example`).
+- See [docs/INSTALL.md](docs/INSTALL.md) for installation and [docs/LIMITS.md](docs/LIMITS.md) for known limits.
 
 ## Choosing the agent
 
@@ -73,29 +72,59 @@ The local machine is the default (`HLSMITH_RUNNER=local`). A cluster is optional
 | `codex-cli` | OpenAI Codex CLI installed and logged in |
 | `api` | `HLSMITH_MODEL`, and the key in the environment variable named by `HLSMITH_API_KEY_ENV` (any provider supported by LiteLLM; optional `HLSMITH_API_BASE_URL`) |
 
-## Skills
+## Experimental setup
 
-`skills/hlsmith_skills.json` is the skill pack. A custom pack is selected with `HLSMITH_SKILL_PACK=/path/to/pack.json` (same format; see `skills/README.md`), or run without skills using `HLSMITH_SKILL_PACK=none`.
+- Board and part: AMD Alveo U280 (`xcu280-fsvh2892-2L-e`), with a target clock period of 3.33 ns.
+- Tools: Vitis HLS and Vivado 2023.2, LightningSim 0.2.6 with our patches, and Verilator 5.044.
+- Agent: the Sonnet 5.5 model, run with the Claude CLI.
+- Budget: the runs on the three stencils had 12 job submissions and 3 hours; the runs on mm and lud had no limit.
+- Kernels: a 1024×1024×1024 matrix multiply (mm), a 24×24 LU decomposition (lud), and three stencils on 1024×1024 images (blur, sobel2d, erosion).
+- Reference designs: AutoSA for mm and lud, and SODA (`sodac --cluster full`) for the stencils.
+- Cycles are from real co-simulation, except when not feasible in given time. All designs are measured with LightningSim.
+- Resources are from Vivado RTL synthesis for HLSmith-Alpha and SODA, and from the Vitis HLS synthesis report (an estimate) for AutoSA.
 
-## Results at a glance
+## Results
 
-|                                                                                             |                                                                                                        |
-| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+|   |   |
+|---|---|
 | ![Cycles of ChatHLS, AutoSA and HLSmith-Alpha on mm and lud](docs/images/cycles_autosa.png) | ![Cycles of ChatHLS, SODA and HLSmith-Alpha on blur, sobel2d and erosion](docs/images/cycles_soda.png) |
 
-| Kernel  | Generated design                              | Its cycles | HLSmith-Alpha (cycles) | Speedup |
-| ------- | --------------------------------------------- | ---------: | ---------------------: | ------: |
-| mm      | AutoSA (`st3`, 64 PEs × SIMD 16), 5,120 DSP   | 1,063,613  | 1,054,487              | 1.01×   |
-| mm      | AutoSA (`st3`, 160 PEs × SIMD 8), 6,400 DSP ¹ | 938,387    | 849,467                | 1.10×   |
-| mm      | AutoSA (`st3`, 176 PEs × SIMD 8), 7,802 DSP ¹ | 813,620    | 801,254                | 1.02×   |
-| lud     | AutoSA (N=24), as shipped                     | 2,952      | 1,656                  | 1.78×   |
-| blur    | SODA, `--cluster full`                        | 37,179     | 33,115                 | 1.12×   |
-| sobel2d | SODA, `--cluster full`                        | 37,179     | 33,083                 | 1.12×   |
-| erosion | SODA, `--cluster full`                        | 37,764     | 34,075                 | 1.11×   |
+| Kernel | Design | Cycles | DSP | LUT | FF | BRAM_18K | URAM | Speedup |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| mm | AutoSA (`st3`, 64 PEs × SIMD 16) | 1,063,613 | 5,120 | 506,056 | 803,561 | 922 | 0 | |
+| mm | HLSmith-Alpha | 1,054,487 | 5,120 | 311,705 | 437,987 | 588 | 0 | 1.01× |
+| mm | AutoSA (`st3`, 160 PEs × SIMD 8) ¹ | 938,387 | 6,400 | 850,721 | 1,100,949 | 1,786 | 0 | |
+| mm | HLSmith-Alpha | 849,467 | 6,399 | 607,452 | 885,752 | 976 | 0 | 1.10× |
+| mm | AutoSA (`st3`, 176 PEs × SIMD 8) ¹ | 813,620 | 7,802 | 909,389 | 1,211,587 | 1,932 | 0 | |
+| mm | HLSmith-Alpha | 801,254 | 7,040 | 754,092 | 1,079,954 | 76 | 688 | 1.02× |
+| lud | AutoSA (N=24) | 2,952 | 1,587 | 918,962 | 695,279 | 24 | 0 | |
+| lud | HLSmith-Alpha | 1,656 | 115 | 39,431 | 78,385 | 47 | 0 | 1.78× |
+| blur | SODA | 37,179 | 64 | 7,414 | 10,076 | 95 | 0 | |
+| blur | HLSmith-Alpha | 33,115 | 64 | 11,492 | 8,818 | 61 | 0 | 1.12× |
+| sobel2d | SODA | 37,179 | 64 | 10,612 | 12,559 | 95 | 0 | |
+| sobel2d | HLSmith-Alpha | 33,083 | 64 | 12,006 | 6,995 | 105 | 0 | 1.12× |
+| erosion | SODA | 37,764 | 0 | 13,249 | 19,780 | 223 | 0 | |
+| erosion | HLSmith-Alpha | 34,075 | 0 | 41,407 | 38,935 | 45 | 0 | 1.11× |
 
-Speedup is the generated design's cycles divided by HLSmith-Alpha's. Cycles are real cosim cycles, except for mm, where both figures are LightningSim. The SODA design is `sodac --cluster full`. Every other number and variant is in each bench's README.
+Speedup is the reference design's cycles divided by HLSmith-Alpha's. Hardware results on the U280 and every other variant are in each bench's README.
 
 ¹ AutoSA's output for these two shapes (the last tile is partial) needed one edit of ours: the same guard AutoSA puts on the PEs, added to the two I/O functions that read from or write to an inactive PE (`C_drain_IO_L1_out_intra_trans`, `A_IO_L2_in_intra_trans`). Nothing else was changed. Without it the design stalls on an empty stream.
+
+## Faster evaluation
+
+Vitis C/RTL co-simulation takes days on a large design, which is too slow for an iterative flow. HLSmith-Alpha therefore splits its job between two faster tools.
+
+- LightningSim estimates the cycle count from the C simulation trace and the synthesized schedule.
+- Verilator checks that the generated RTL produces the same memory contents as the C code. It gives no cycle count.
+
+The table below compares them on two matrix multiply designs, each measured with all three tools.
+
+| Design                       | Co-simulation cycles | LightningSim cycles | Co-simulation time | LightningSim time | Verilator time |
+| ---------------------------- | -------------------: | ------------------: | -----------------: | ----------------: | -------------: |
+| AutoSA (`st0_c6`, 5,120 DSP) | 1,118,511            | 1,118,441           | 5 days 19 hours    | 419 s             | 68 min         |
+| HLSmith-Alpha (7,040 DSP)    | 801,369              | 801,254             | 5 days 19 hours    | 42 s              | 4 min          |
+
+On the optimized designs we compared, LightningSim ends 50 to 120 cycles below co-simulation: under 0.02% for the matrix multiplies, about 0.2% for the stencils, and 2 to 6% for the small LU designs. Co-simulation remains available as an option (`HLSMITH_CYCLES_BACKEND=cosim`, `HLSMITH_RTL_CHECK=cosim`).
 
 ## Benchmarks
 
