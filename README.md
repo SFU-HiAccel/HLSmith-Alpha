@@ -1,6 +1,6 @@
 # HLSmith-Alpha
 
-An AI agent that optimizes Vitis HLS kernels from **measured feedback**: every design it proposes is verified, synthesized and timed, and the measurements guide the next revision. It starts from the HLSmith skill pack from its paper (137 optimization recipes) and works with Claude Code, the Codex CLI, or any model reachable with an API key. 
+HLSmith-Alpha is the alpha release of HLSmith, an agentic framework for optimizing Vitis HLS designs. It takes plain, synthesizable C/C++ code as input and generates optimized HLS designs that achieve performance comparable to that of reference designs produced by expert-developed tools such as AutoSA and SODA. It builds on the HLSmith skill pack introduced in our paper, which contains 137 optimization recipes, and works with Claude Code, the Codex CLI, or other models accessible via an API key. HLSmith-Alpha iteratively refines designs through a feedback loop in which each candidate design is verified, synthesized, and simulated, with the resulting measurements guiding the next iteration. We further integrate Verilator and LightningSim to reduce RTL simulation time and accelerate the iterative optimization process.
 
 ## HLSmith-Alpha Flow
 
