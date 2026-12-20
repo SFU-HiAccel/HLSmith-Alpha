@@ -1269,6 +1269,7 @@ exit
     # Prefer official lat.rpt; MT_OFF (-setup) often leaves it missing/stale and
     # only writes sim/**/*.result.lat.rb after external sim.sh.
     kernel_runtime_cycles = _parse_lat_rpt_cycles(work_dir, proj_name)
+    kernel_latency_cycles = _parse_lat_rpt_cycles(work_dir, proj_name, key="MAX_LATENCY")
     passed = (
         "cosim done with 0 errors" in log_lower
         or "cosim_design finished successfully" in log_lower
@@ -1316,6 +1317,7 @@ exit
         "log": log,
         "work_dir": work_dir,
         "kernel_runtime_cycles": kernel_runtime_cycles,
+        "kernel_latency_cycles": kernel_latency_cycles,
         "kernel_runtime_us": kernel_runtime_us,
         "kernel_clock_freq_mhz": kernel_clock_freq_mhz,
         "log_compact_stats": compact_stats,
@@ -1823,9 +1825,10 @@ def run_hw_emu_via_nova(
     }
 
 
-def _parse_total_execute_time_cycles(text: str) -> "int | None":
-    """Parse ``$TOTAL_EXECUTE_TIME = "N"`` from a Vitis latency report body."""
-    m = re.search(r'\$TOTAL_EXECUTE_TIME\s*=\s*"([^"]+)"', text)
+def _parse_total_execute_time_cycles(text: str, key: str = "TOTAL_EXECUTE_TIME") -> "int | None":
+    """Parse ``$<key> = "N"`` from a Vitis latency report body. TOTAL_EXECUTE_TIME covers every call of the testbench;
+    MAX_LATENCY is the longest single call."""
+    m = re.search(rf'\${key}\s*=\s*"([^"]+)"', text)
     if not m:
         return None
     try:
@@ -1834,7 +1837,7 @@ def _parse_total_execute_time_cycles(text: str) -> "int | None":
         return None
 
 
-def _parse_lat_rpt_cycles(work_dir: str, proj_name: str = "hls_proj") -> "int | None":
+def _parse_lat_rpt_cycles(work_dir: str, proj_name: str = "hls_proj", key: str = "TOTAL_EXECUTE_TIME") -> "int | None":
     """Pull measured cosim cycles from Vitis latency reports.
 
     Preference order (first clean parse wins):
@@ -1858,7 +1861,7 @@ def _parse_lat_rpt_cycles(work_dir: str, proj_name: str = "hls_proj") -> "int | 
                 with open(
                     os.path.join(cur, "lat.rpt"), "r", encoding="utf-8", errors="ignore"
                 ) as f:
-                    cycles = _parse_total_execute_time_cycles(f.read())
+                    cycles = _parse_total_execute_time_cycles(f.read(), key)
             except OSError:
                 cycles = None
             if cycles is not None:
@@ -1870,7 +1873,7 @@ def _parse_lat_rpt_cycles(work_dir: str, proj_name: str = "hls_proj") -> "int | 
     for path in sorted(lat_rb_candidates):
         try:
             with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                cycles = _parse_total_execute_time_cycles(f.read())
+                cycles = _parse_total_execute_time_cycles(f.read(), key)
         except OSError:
             continue
         if cycles is not None:

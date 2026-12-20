@@ -205,3 +205,13 @@ def test_a_workspace_made_before_the_names_were_neutral_still_verifies(tmp_path,
     seen = []
     r = V.verify(BENCH, old, s=s, runner=FakeRunner(GOOD, seen))
     assert r["passed"] is True and (Path(r["workspace"]) / "exp" / "verify" / "kernel.cpp").read_text().startswith('#include "kernel.h"')
+
+
+def test_switched_off_rtl_check_is_not_a_failure(tmp_path, monkeypatch):
+    s, ws = _agent_ws(tmp_path, monkeypatch)
+    off = Settings({**s.values, "HLSMITH_RTL_CHECK": "none"})
+    runner = FakeRunner(dict(GOOD, rtlcheck={"correct": False, "error": "RTL check is disabled"}), [])
+    r = V.verify(BENCH, ws, s=off, runner=runner)
+    assert r["passed"] is True and "rtlcheck" not in r["steps"] and len(runner.tb_log) == 3     # no rtlcheck job
+    text = (Path(r["workspace"]) / "verify_report.txt").read_text()
+    assert "rtlcheck: switched off" in text and "FAIL" not in text

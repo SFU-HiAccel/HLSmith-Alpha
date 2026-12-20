@@ -179,8 +179,9 @@ def main(argv: list[str]) -> int:
             if res:
                 summary["lightningsim"] = res
             r = hls_eval.run_cosim(src, (ws / task["testbench"]).read_text(), hdr, header_name=task["header"], work_dir=str(stack.enter_context(workdirs.work_for(d, "cosim", s))), **common)
-            summary["cosim"] = {k: v for k, v in r.items() if k in ("success", "passed", "latency", "latency_cycles", "error")}
-            lat = r.get("latency_cycles") or r.get("latency")
+            summary["cosim"] = {k: v for k, v in r.items() if k in ("success", "passed", "kernel_latency_cycles", "kernel_runtime_cycles", "error")}
+            # one call of the kernel (the longest, if they differ); the testbench total only if the report has no per-call figure
+            lat = (r.get("kernel_latency_cycles") or r.get("kernel_runtime_cycles")) if r.get("success") else None
             res = {"cycles": lat, "method": "cosim"} if lat else {"failed": "cosim gave no latency: " + str(r.get("error") or "")[:300]}
         summary.update(res)
         summary["success"] = "cycles" in res

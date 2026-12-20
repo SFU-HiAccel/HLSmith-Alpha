@@ -8,7 +8,7 @@ of this run are the ones to report.
 
 It also says which of the task's files differ in the agent's workspace, and compares the agent's own numbers with the new ones.
 Output: `<OUT>/verify_report.json` and `.txt` (default OUT: `WORKDIR_verify`, next to the workspace). Exit code 0 only if every
-step passed.
+step passed. With `HLSMITH_RTL_CHECK=none` the rtlcheck step is not run and the report says it is switched off.
 """
 from __future__ import annotations
 
@@ -125,6 +125,8 @@ def verify(bench: Path, ws: Path, tag: str | None = None, out: Path | None = Non
     (exp / "kernel.cpp").write_bytes(kernel)
     runner = runner or get_runner(s)
     results: dict = {}
+    off = [m for m in modes if m == "rtlcheck" and s.get("HLSMITH_RTL_CHECK") == "none"]
+    modes = tuple(m for m in modes if m not in off)
     for mode in modes:
         if mode in ("cycles", "rtlcheck") and not _passed("synth", results.get("synth", {})):
             results[mode] = {"skipped": "synthesis did not succeed"}
@@ -149,7 +151,7 @@ def verify(bench: Path, ws: Path, tag: str | None = None, out: Path | None = Non
     differences = [f"{k}: the agent's run said {claimed[k]}, this run {verified[k]}" for k in ("cycles", "dsp")
                    if claimed.get(k) is not None and verified[k] is not None and claimed[k] != verified[k]]
     report = {"passed": all(steps.values()), "steps": steps, "kernel": str(kernel_path), "workspace": str(out),
-              "verified": verified, "agent_claimed": claimed, "differences_from_agent_run": differences,
+              "switched_off": off, "verified": verified, "agent_claimed": claimed, "differences_from_agent_run": differences,
               "task_files_changed_in_agent_workspace": changed_task_files(out, ws, names),
               "local_includes": local_includes(kernel.decode(errors="replace"), task)}
     (out / "verify_report.json").write_text(json.dumps(report, indent=1) + "\n")
@@ -160,6 +162,7 @@ def verify(bench: Path, ws: Path, tag: str | None = None, out: Path | None = Non
 def _text(r: dict) -> str:
     lines = ["VERIFIED" if r["passed"] else "NOT VERIFIED", f"kernel: {r['kernel']}", f"measured in: {r['workspace']}"]
     lines += [f"  {m}: {'pass' if ok else 'FAIL'}" for m, ok in r["steps"].items()]
+    lines += [f"  {m}: switched off" for m in r.get("switched_off", [])]
     lines.append(f"cycles {r['verified']['cycles']}, DSP {r['verified']['dsp']}")
     for key, title in (("differences_from_agent_run", "The agent's own numbers differ"),
                        ("task_files_changed_in_agent_workspace", "Task files that differ in the agent's workspace"),
