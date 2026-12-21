@@ -155,9 +155,8 @@ Speedup is the reference design's cycles divided by HLSmith-Alpha's. Absolute re
 
 ## Hardware Execution
 
-- We built the designs into U280 bitstreams, with place and route, and ran them on an Alveo U280 board with XRT 2.16.
-- Each result is the mean kernel time of repeated runs, 20 to 100 per design, at the frequency the build achieved and not the one requested.
-- Every run was checked for correct output.
+- We built the final designs into U280 bitstreams, with place and route, and ran them on an Alveo U280 board with XRT 2.16.
+- Each result is the mean kernel time of repeated runs, 20 to 100 per design, at the frequency the build achieved.
 - The results are in the README of each bench: [`autosa_mm`](benches/autosa_mm/README.md), [`autosa_lud`](benches/autosa_lud/README.md), [`soda_blur`](benches/soda_blur/README.md), [`soda_sobel2d`](benches/soda_sobel2d/README.md) and [`soda_erosion`](benches/soda_erosion/README.md), under "Hardware results (U280)".
 
 ## Faster evaluation
