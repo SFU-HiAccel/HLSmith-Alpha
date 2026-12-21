@@ -103,13 +103,16 @@ Options:
 | `codex-cli` | OpenAI Codex CLI installed and logged in |
 | `api` | `HLSMITH_MODEL`, and the key in the environment variable named by `HLSMITH_API_KEY_ENV` (any provider supported by LiteLLM; optional `HLSMITH_API_BASE_URL`) |
 
-The agent is chosen by environment variables, which override `.env`. To run the same task with a different agent:
+The agent is chosen by environment variables, which override `.env`. `HLSMITH_MODEL` selects its model and is passed to the CLI as `--model`. To run the same task with a different agent or model:
 
 ```bash
-HLSMITH_AGENT=codex-cli python -m hlsmith run work/blur --hours 3          # the Codex CLI
+HLSMITH_AGENT=claude-cli HLSMITH_MODEL=opus python -m hlsmith run work/blur --hours 3    # Claude Code with another model
+HLSMITH_AGENT=codex-cli HLSMITH_MODEL=<codex-model-name> python -m hlsmith run work/blur --hours 3    # the Codex CLI
 HLSMITH_AGENT=api HLSMITH_MODEL=<litellm-model-name> HLSMITH_API_KEY_ENV=<KEY_VARIABLE> \
-    python -m hlsmith run work/blur --hours 3                              # any provider through an API key
+    python -m hlsmith run work/blur --hours 3                                             # any provider through an API key
 ```
+
+Without `HLSMITH_MODEL`, a CLI agent uses its own default model.
 
 ## Experimental setup
 
