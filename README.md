@@ -199,3 +199,7 @@ HLSmith is described in *[HLSmith: An Expert-Guided Agentic Framework for C/C++-
   url           = {https://arxiv.org/abs/2608.06791}
 }
 ```
+
+## Contact
+
+For questions, contact Ahmad Sedigh Baroughi at asa582@sfu.ca.
