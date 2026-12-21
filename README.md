@@ -153,6 +153,13 @@ Speedup is the reference design's cycles divided by HLSmith-Alpha's. Absolute re
 
 ¹ AutoSA's output for these two shapes (the last tile is partial) needed one edit of ours: the same guard AutoSA puts on the PEs, added to the two I/O functions that read from or write to an inactive PE (`C_drain_IO_L1_out_intra_trans`, `A_IO_L2_in_intra_trans`). Nothing else was changed. Without it the design stalls on an empty stream.
 
+## Hardware Execution
+
+- We built the designs into U280 bitstreams, with place and route, and ran them on an Alveo U280 board with XRT 2.16.
+- Each result is the mean kernel time of repeated runs, 20 to 100 per design, at the frequency the build achieved and not the one requested.
+- Every run was checked for correct output.
+- The results are in the README of each bench: [`autosa_mm`](benches/autosa_mm/README.md), [`autosa_lud`](benches/autosa_lud/README.md), [`soda_blur`](benches/soda_blur/README.md), [`soda_sobel2d`](benches/soda_sobel2d/README.md) and [`soda_erosion`](benches/soda_erosion/README.md), under "Hardware results (U280)".
+
 ## Faster evaluation
 
 Vitis C/RTL co-simulation takes days on a large design, which is too slow for an iterative flow. HLSmith-Alpha therefore splits its job between two faster tools.
