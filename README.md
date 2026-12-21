@@ -9,7 +9,7 @@ HLSmith-Alpha is the alpha release of HLSmith, an agentic framework for optimizi
 
 ## HLSmith-Alpha Flow
 
-![HLSmith-Alpha architecture: the Agent CLI, its inputs and outputs, the HLSmith boundary with the skills and the bin/hls tool, its four functions with their reports, and the report analysis that feeds findings back to the agent](docs/images/flow_reports.svg)
+![HLSmith-Alpha architecture: the Agent CLI, its inputs and outputs, the HLSmith boundary with the skills and the bin/hls tool, its five functions with their reports, and the report analysis that feeds findings back to the agent](docs/images/flow_reports.svg)
 
 ## How the agent works
 
@@ -34,16 +34,40 @@ A custom pack is selected with `HLSMITH_SKILL_PACK=/path/to/pack.json` (same for
 
 ## Quick start
 
+HLSmith-Alpha runs from a checkout of this repository. It needs Python 3.9 or newer, which has no required Python packages, and these tools:
+
+- Vitis HLS and Vivado, version 2023.1 or 2023.2 (we use 2023.2).
+- LightningSim, which `scripts/setup_lightningsim.sh` installs with our patches.
+- Verilator, which `scripts/setup_verilator.sh` installs. It is needed only for the RTL functional check.
+- An agent: Claude Code, the Codex CLI, or an API key (see "Choosing the agent").
+
+Step 1: get the code.
+
+```bash
+git clone https://github.com/SFU-HiAccel/HLSmith-Alpha.git
+cd HLSmith-Alpha
+```
+
+Step 2: install and check the tools. See [docs/INSTALL.md](docs/INSTALL.md) for details.
+
 ```bash
 cp .env.example .env                   # set HLSMITH_VITIS_SETTINGS to the Vitis/Vivado settings64.sh
-python -m hlsmith doctor               # lists what is found, what is missing, and how to fix each item
 bash scripts/setup_lightningsim.sh     # once: fetches LightningSim from its own repository and applies our patches
-bash scripts/setup_verilator.sh all    # once, optional: the RTL functional check
+bash scripts/setup_verilator.sh all    # once: builds Verilator
+python -m hlsmith doctor               # lists what is found, what is missing, and how to fix each item
+```
 
+Step 3: create a task from one of the shipped benches.
+
+```bash
 python -m hlsmith bench-list                       # the shipped benches (the names new-task takes)
 python -m hlsmith new-task soda_blur work/blur     # a workspace: kernel.cpp (the baseline), bin/hls, the brief, the skills
-python -m hlsmith run work/blur --hours 3          # run the agent (HLSMITH_AGENT) on it, then measure its design again (--no-verify skips that); --quiet hides the progress lines; `--hours=3` works too
-python -m hlsmith init-task my_task --write        # a new kernel: derive its rooflines into task.json (see docs/TASKS.md)
+```
+
+Step 4: run the agent.
+
+```bash
+python -m hlsmith run work/blur --hours 3          # run the agent (HLSMITH_AGENT) on it, then measure its design again
 ```
 
 During a run:
@@ -58,9 +82,16 @@ After a run:
 - It says whether the design verified, and lists any changed task file and any difference from the agent's numbers.
 - Report the numbers of this second measurement.
 
+Step 5 (optional): derive the task of your own kernel.
+
+```bash
+python -m hlsmith init-task my_task --write        # derives its rooflines into task.json (see docs/TASKS.md)
+```
+
 Options:
 
 - `new-task --checks N --hours H` limits the job submissions and the session time (`docs/TASKS.md`).
+- `run --no-verify` skips the second measurement, `--quiet` hides the progress lines, and `--hours=3` works too.
 - Jobs run on the local machine by default. `HLSMITH_RUNNER=slurm` with `HLSMITH_SLURM_*` submits them to a cluster (`.env.example`).
 - See [docs/INSTALL.md](docs/INSTALL.md) for installation and [docs/LIMITS.md](docs/LIMITS.md) for known limits.
 
@@ -72,41 +103,50 @@ Options:
 | `codex-cli` | OpenAI Codex CLI installed and logged in |
 | `api` | `HLSMITH_MODEL`, and the key in the environment variable named by `HLSMITH_API_KEY_ENV` (any provider supported by LiteLLM; optional `HLSMITH_API_BASE_URL`) |
 
+The agent is chosen by environment variables, which override `.env`. To run the same task with a different agent:
+
+```bash
+HLSMITH_AGENT=codex-cli python -m hlsmith run work/blur --hours 3          # the Codex CLI
+HLSMITH_AGENT=api HLSMITH_MODEL=<litellm-model-name> HLSMITH_API_KEY_ENV=<KEY_VARIABLE> \
+    python -m hlsmith run work/blur --hours 3                              # any provider through an API key
+```
+
 ## Experimental setup
 
 - Board and part: AMD Alveo U280 (`xcu280-fsvh2892-2L-e`), with a target clock period of 3.33 ns.
 - Tools: Vitis HLS and Vivado 2023.2, LightningSim 0.2.6 with our patches, and Verilator 5.044.
 - Agent: the Sonnet 5.5 model, run with the Claude CLI.
 - Budget: the runs on the three stencils had 12 job submissions and 3 hours; the runs on mm and lud had no limit.
-- Kernels: a 1024×1024×1024 matrix multiply (mm), a 24×24 LU decomposition (lud), and three stencils on 1024×1024 images (blur, sobel2d, erosion).
+- Kernels: a 1024×1024×1024 matrix multiply (mm), an LU decomposition of a 24×24 matrix (lud), and three stencils on 1024×1024 images (blur, sobel2d, erosion).
 - Reference designs: AutoSA for mm and lud, and SODA (`sodac --cluster full`) for the stencils.
 - Cycles are from real co-simulation, except when not feasible in given time. All designs are measured with LightningSim.
 - Resources are from Vivado RTL synthesis for HLSmith-Alpha and SODA, and from the Vitis HLS synthesis report (an estimate) for AutoSA.
+- Resources are shown as a percentage of the U280: 9,024 DSP, 1,303,680 LUT, 2,607,360 FF, 4,032 BRAM_18K and 960 URAM.
 
-## Results
+## Results on Alveo U280 FPGA
 
 |   |   |
 |---|---|
 | ![Cycles of ChatHLS, AutoSA and HLSmith-Alpha on mm and lud](docs/images/cycles_autosa.png) | ![Cycles of ChatHLS, SODA and HLSmith-Alpha on blur, sobel2d and erosion](docs/images/cycles_soda.png) |
 
-| Kernel | Design | Cycles | DSP | LUT | FF | BRAM_18K | URAM | Speedup |
+| Kernel | Design | Cycles | DSP (%) | LUT (%) | FF (%) | BRAM_18K (%) | URAM (%) | Speedup |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| mm | AutoSA (`st3`, 64 PEs × SIMD 16) | 1,063,613 | 5,120 | 506,056 | 803,561 | 922 | 0 | |
-| mm | HLSmith-Alpha | 1,054,487 | 5,120 | 311,705 | 437,987 | 588 | 0 | 1.01× |
-| mm | AutoSA (`st3`, 160 PEs × SIMD 8) ¹ | 938,387 | 6,400 | 850,721 | 1,100,949 | 1,786 | 0 | |
-| mm | HLSmith-Alpha | 849,467 | 6,399 | 607,452 | 885,752 | 976 | 0 | 1.10× |
-| mm | AutoSA (`st3`, 176 PEs × SIMD 8) ¹ | 813,620 | 7,802 | 909,389 | 1,211,587 | 1,932 | 0 | |
-| mm | HLSmith-Alpha | 801,254 | 7,040 | 754,092 | 1,079,954 | 76 | 688 | 1.02× |
-| lud | AutoSA (N=24) | 2,952 | 1,587 | 918,962 | 695,279 | 24 | 0 | |
-| lud | HLSmith-Alpha | 1,656 | 115 | 39,431 | 78,385 | 47 | 0 | 1.78× |
-| blur | SODA | 37,179 | 64 | 7,414 | 10,076 | 95 | 0 | |
-| blur | HLSmith-Alpha | 33,115 | 64 | 11,492 | 8,818 | 61 | 0 | 1.12× |
-| sobel2d | SODA | 37,179 | 64 | 10,612 | 12,559 | 95 | 0 | |
-| sobel2d | HLSmith-Alpha | 33,083 | 64 | 12,006 | 6,995 | 105 | 0 | 1.12× |
-| erosion | SODA | 37,764 | 0 | 13,249 | 19,780 | 223 | 0 | |
-| erosion | HLSmith-Alpha | 34,075 | 0 | 41,407 | 38,935 | 45 | 0 | 1.11× |
+| mm | AutoSA (`st3`, 64 PEs × SIMD 16) | 1,063,613 | 56.7% | 38.8% | 30.8% | 22.9% | 0% |  |
+| mm | HLSmith-Alpha | 1,054,487 | 56.7% | 23.9% | 16.8% | 14.6% | 0% | 1.01× |
+| mm | AutoSA (`st3`, 160 PEs × SIMD 8) ¹ | 938,387 | 70.9% | 65.3% | 42.2% | 44.3% | 0% |  |
+| mm | HLSmith-Alpha | 849,467 | 70.9% | 46.6% | 34.0% | 24.2% | 0% | 1.10× |
+| mm | AutoSA (`st3`, 176 PEs × SIMD 8) ¹ | 813,620 | 86.5% | 69.8% | 46.5% | 47.9% | 0% |  |
+| mm | HLSmith-Alpha | 801,254 | 78.0% | 57.8% | 41.4% | 1.9% | 71.7% | 1.02× |
+| lud | AutoSA (N=24) | 2,952 | 17.6% | 70.5% | 26.7% | 0.6% | 0% |  |
+| lud | HLSmith-Alpha | 1,656 | 1.3% | 3.0% | 3.0% | 1.2% | 0% | 1.78× |
+| blur | SODA | 37,179 | 0.7% | 0.6% | 0.4% | 2.4% | 0% |  |
+| blur | HLSmith-Alpha | 33,115 | 0.7% | 0.9% | 0.3% | 1.5% | 0% | 1.12× |
+| sobel2d | SODA | 37,179 | 0.7% | 0.8% | 0.5% | 2.4% | 0% |  |
+| sobel2d | HLSmith-Alpha | 33,083 | 0.7% | 0.9% | 0.3% | 2.6% | 0% | 1.12× |
+| erosion | SODA | 37,764 | 0% | 1.0% | 0.8% | 5.5% | 0% |  |
+| erosion | HLSmith-Alpha | 34,075 | 0% | 3.2% | 1.5% | 1.1% | 0% | 1.11× |
 
-Speedup is the reference design's cycles divided by HLSmith-Alpha's. Hardware results on the U280 and every other variant are in each bench's README.
+Speedup is the reference design's cycles divided by HLSmith-Alpha's. Absolute resource counts and hardware results on the U280 and every other variant are in each bench's README.
 
 ¹ AutoSA's output for these two shapes (the last tile is partial) needed one edit of ours: the same guard AutoSA puts on the PEs, added to the two I/O functions that read from or write to an inactive PE (`C_drain_IO_L1_out_intra_trans`, `A_IO_L2_in_intra_trans`). Nothing else was changed. Without it the design stalls on an empty stream.
 
@@ -114,15 +154,12 @@ Speedup is the reference design's cycles divided by HLSmith-Alpha's. Hardware re
 
 Vitis C/RTL co-simulation takes days on a large design, which is too slow for an iterative flow. HLSmith-Alpha therefore splits its job between two faster tools.
 
-- LightningSim estimates the cycle count from the C simulation trace and the synthesized schedule.
 - Verilator checks that the generated RTL produces the same memory contents as the C code. It gives no cycle count.
+- LightningSim estimates the cycle count from the C simulation trace and the synthesized schedule.
 
-The table below compares them on two matrix multiply designs, each measured with all three tools.
+The figure below compares them with real co-simulation on the 7,040-DSP matrix multiply design. Co-simulation gives 801,369 cycles and LightningSim gives 801,254.
 
-| Design                       | Co-simulation cycles | LightningSim cycles | Co-simulation time | LightningSim time | Verilator time |
-| ---------------------------- | -------------------: | ------------------: | -----------------: | ----------------: | -------------: |
-| AutoSA (`st0_c6`, 5,120 DSP) | 1,118,511            | 1,118,441           | 5 days 19 hours    | 419 s             | 68 min         |
-| HLSmith-Alpha (7,040 DSP)    | 801,369              | 801,254             | 5 days 19 hours    | 42 s              | 4 min          |
+![Time to evaluate the 7,040-DSP matrix multiply design: real co-simulation 5 days 19 hours, Verilator 4 minutes, LightningSim 42 seconds](docs/images/eval_time.png)
 
 On the optimized designs we compared, LightningSim ends 50 to 120 cycles below co-simulation: under 0.02% for the matrix multiplies, about 0.2% for the stencils, and 2 to 6% for the small LU designs. Co-simulation remains available as an option (`HLSMITH_CYCLES_BACKEND=cosim`, `HLSMITH_RTL_CHECK=cosim`).
 
