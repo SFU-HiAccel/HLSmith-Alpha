@@ -122,7 +122,7 @@ Without `HLSMITH_MODEL`, a CLI agent uses its own default model.
 - Budget: the runs on the three stencils had 12 job submissions and 3 hours; the runs on mm and lud had no limit.
 - Kernels: a 1024×1024×1024 matrix multiply (mm), an LU decomposition of a 24×24 matrix (lud), and three stencils on 1024×1024 images (blur, sobel2d, erosion).
 - Reference designs: AutoSA for mm and lud, and SODA (`sodac --cluster full`) for the stencils.
-- Cycles are from real co-simulation, except when not feasible in given time. All designs are measured with LightningSim.
+- Cycles are from Co-Simulation, except when not feasible in given time. All designs are measured with LightningSim.
 - Resources are from Vivado RTL synthesis for HLSmith-Alpha and SODA, and from the Vitis HLS synthesis report (an estimate) for AutoSA.
 - Resources are shown as a percentage of the U280: 9,024 DSP, 1,303,680 LUT, 2,607,360 FF, 4,032 BRAM_18K and 960 URAM.
 
@@ -160,9 +160,9 @@ Vitis C/RTL co-simulation takes days on a large design, which is too slow for an
 - Verilator checks that the generated RTL produces the same memory contents as the C code. It gives no cycle count.
 - LightningSim estimates the cycle count from the C simulation trace and the synthesized schedule.
 
-The figure below compares them with real co-simulation on the 7,040-DSP matrix multiply design. Co-simulation gives 801,369 cycles and LightningSim gives 801,254.
+The figure below compares them with Co-Simulation on the 7,040-DSP matrix multiply design. Co-simulation gives 801,369 cycles and LightningSim gives 801,254.
 
-![Time to evaluate the 7,040-DSP matrix multiply design: real co-simulation 5 days 19 hours, Verilator 4 minutes, LightningSim 42 seconds](docs/images/eval_time.png)
+![Time to evaluate the 7,040-DSP matrix multiply design: Co-Simulation 5 days 19 hours, Verilator 4 minutes, LightningSim 42 seconds](docs/images/eval_time.png)
 
 On the optimized designs we compared, LightningSim ends 50 to 120 cycles below co-simulation: under 0.02% for the matrix multiplies, about 0.2% for the stencils, and 2 to 6% for the small LU designs. Co-simulation remains available as an option (`HLSMITH_CYCLES_BACKEND=cosim`, `HLSMITH_RTL_CHECK=cosim`).
 

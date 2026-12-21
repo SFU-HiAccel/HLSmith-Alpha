@@ -9,7 +9,7 @@ This bench is a Sobel edge filter on a 1024×1024 int16 image (SODA's `sobel2d.s
 
 - Board and part: AMD Alveo U280 (`xcu280-fsvh2892-2L-e`), with a target clock period of 3.33 ns.
 - Tools: Vitis HLS and Vivado 2023.2.
-- LightningSim and real co-simulation measure the cycles.
+- LightningSim and Co-Simulation measure the cycles.
 - Resources are from the Vitis HLS synthesis report (an estimate), except where marked as Vivado RTL synthesis.
 
 ## Results
@@ -26,7 +26,7 @@ This bench is a Sobel edge filter on a 1024×1024 int16 image (SODA's `sobel2d.s
 
 - † The synthesis report gives no latency for these designs, and shows "-" for cycles, interval and trip count.
   - Their top level is a dataflow region whose loops end on an end-of-stream flag.
-  - Their cycle counts come from real co-simulation and LightningSim.
+  - Their cycle counts come from Co-Simulation and LightningSim.
 - The memory roofline is 32,768 cycles when reads and writes overlap on separate m_axi ports, and 65,536 cycles on one shared port.
 
 ## Hardware results (U280)

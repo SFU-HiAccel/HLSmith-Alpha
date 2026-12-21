@@ -9,7 +9,7 @@ This bench is a matrix multiply, C[i][j] = Σₖ A[i][k]·B[j][k] (C = A·Bᵀ, 
 
 - Board and part: AMD Alveo U280 (`xcu280-fsvh2892-2L-e`), with a target clock period of 3.33 ns.
 - Tools: Vitis HLS and Vivado 2023.2.
-- Cycles are from real co-simulation and from LightningSim.
+- Cycles are from Co-Simulation and from LightningSim.
 - Resources are from the Vitis HLS synthesis report (an estimate), except where marked as Vivado RTL synthesis.
 
 ## Results

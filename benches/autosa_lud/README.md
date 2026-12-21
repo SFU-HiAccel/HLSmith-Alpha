@@ -10,7 +10,7 @@ This bench is an LU decomposition without pivoting of a 24×24 fp32 matrix.
 
 - Board and part: AMD Alveo U280 (`xcu280-fsvh2892-2L-e`), with a target clock period of 3.33 ns.
 - Tools: Vitis HLS and Vivado 2023.2.
-- Cycles are from real co-simulation and from LightningSim.
+- Cycles are from Co-Simulation and from LightningSim.
 - Resources are from the Vitis HLS synthesis report (an estimate), except where marked as Vivado RTL synthesis.
 
 ## Results
@@ -24,7 +24,7 @@ This bench is an LU decomposition without pivoting of a 24×24 fp32 matrix.
 
 ¹ Vivado RTL synthesis
 
-- LightningSim is 1,348 cycles below real co-simulation for the baseline, and 61 cycles below it for AutoSA.
+- LightningSim is 1,348 cycles below Co-Simulation for the baseline, and 61 cycles below it for AutoSA.
 
 ## Hardware results (U280)
 
@@ -62,7 +62,7 @@ This bench is an LU decomposition without pivoting of a 24×24 fp32 matrix.
 
 ## Things to know
 
-- We use N = 24 because it is the largest AutoSA LU size whose RTL passed real co-simulation.
+- We use N = 24 because it is the largest AutoSA LU size whose RTL passed Co-Simulation.
   - A larger N = 32 in space-time 4 passed C simulation but gave wrong RTL output.
 
 ## Upstream and licence
