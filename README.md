@@ -187,16 +187,14 @@ The code, documentation, skill pack and benchmark descriptions of this repositor
 
 ## Citation
 
-HLSmith is described in *[HLSmith: An Expert-Guided Agentic Framework for C/C++-to-HLS Translation](https://arxiv.org/abs/2608.06791)* (Yuebo Luo, Ahmad Sedigh Baroughi, Philip Stachura, Le Chen, Venkatram Vishwanath, Zhenman Fang, Caiwen Ding; arXiv:2608.06791, August 2026). Please cite this paper when using this repository:
+If you use this repository, please cite it:
 
 ```bibtex
-@misc{luo2026hlsmith,
-  title         = {HLSmith: An Expert-Guided Agentic Framework for C/C++-to-HLS Translation},
-  author        = {Luo, Yuebo and Baroughi, Ahmad Sedigh and Stachura, Philip and Chen, Le and Vishwanath, Venkatram and Fang, Zhenman and Ding, Caiwen},
-  year          = {2026},
-  eprint        = {2608.06791},
-  archivePrefix = {arXiv},
-  url           = {https://arxiv.org/abs/2608.06791}
+@misc{hlsmith_alpha,
+  title        = {{HLSmith-Alpha}},
+  year         = {2026},
+  howpublished = {\url{https://github.com/SFU-HiAccel/HLSmith-Alpha}},
+  note         = {GitHub repository}
 }
 ```
 
