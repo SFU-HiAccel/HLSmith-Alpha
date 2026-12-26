@@ -21,7 +21,7 @@ This bench is a matrix multiply, C[i][j] = Σₖ A[i][k]·B[j][k] (C = A·Bᵀ, 
 | AutoSA (`st0_c6`)    | 1,118,511    | 1,118,441                      | 1,048,845 – 1,054,811 | 5,120 | 735,169 | 965,292   | 3,180    | 0 |
 | AutoSA (`st3`, 64 PEs × SIMD 16, array partition 128×128×32) | -            | 1,063,613                  | 1,112,803             | 5,120 | 506,056 | 803,561   | 922      | 0 |
 | AutoSA (`st3`, 128 PEs, j tile 128) | -            | 1,073,810                      | -                     | 5,120 | 626,917 | 880,250   | 1,498    | 0 |
-| HLSmith-Alpha agent (7,040 DSP) | 801,369      | 801,254                        | 3,224,922             | 7,040 | 754,092 ¹ | 1,079,954 ¹ | 76 ¹   | 688 |
+| HLSmith-Alpha agent (7,040 DSP) | 801,369      | 801,254                        | 3,224,922 ³           | 7,040 | 754,092 ¹ | 1,079,954 ¹ | 76 ¹   | 688 |
 | HLSmith-Alpha agent (6,400 DSP) | -            | 849,467                        | 841,650               | 6,399 | 607,452 ¹ | 885,752 ¹ | 976 ¹    | 0 |
 | HLSmith-Alpha agent (6,400 DSP, PE-chain brief) | -            | 952,661                        | 853,243               | 6,400 | 1,101,384 ¹ | 1,495,101 ¹ | 74 ¹     | 0 |
 | HLSmith-Alpha agent (5,120 DSP) | -            | 1,054,487                      | 1,053,439             | 5,120 | 311,705 ¹ | 437,987 ¹ | 588 ¹  | 0 |
@@ -32,6 +32,9 @@ This bench is a matrix multiply, C[i][j] = Σₖ A[i][k]·B[j][k] (C = A·Bᵀ, 
   - The fit predicts LightningSim at n=192 to within 74 cycles.
   - Co-simulation and LightningSim agree at n=128 (327,860,370 and 327,860,300).
   - The numbers are in `results.json`.
+- ³ The csynth latency of the 7,040 DSP design is the worst-case bound from the Vitis HLS report.
+  - It is far above the measured 801,369 (Co-Simulation) and 801,254 (LightningSim) cycles.
+  - We believe the bound is loose because the store loop has variable trip counts, so the report uses its largest value. We did not check this against a report with the bounds fixed.
 - The memory roofline is 131,072 cycles when reads and writes overlap on separate m_axi ports, and 196,608 cycles on one shared port.
 - The RTL of the AutoSA-generated design passed the Verilator functional check (65,536 words compared, bit-exact).
 
