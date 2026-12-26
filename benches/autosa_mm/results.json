@@ -101,6 +101,7 @@
   "cycles": 801369,
   "cycles_kind": "cosim",
   "cycles_lightningsim": 801254,
+  "cycles_csynth_best": 797915,
   "cycles_csynth_worst": 3224922,
   "dsp": 7040,
   "lut": 754092,
